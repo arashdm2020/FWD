@@ -12,7 +12,7 @@ import (
 //go:embed *.sql
 var files embed.FS
 
-var versions = []string{"001_foundation.sql", "002_sandbox.sql", "003_financial_core.sql", "004_sandbox_finance.sql", "005_vouchers.sql", "006_vip_sandbox.sql", "007_merchant_checkout.sql", "008_merchant_sandbox.sql", "009_manual_treasury.sql"}
+var versions = []string{"001_foundation.sql", "002_sandbox.sql", "003_financial_core.sql", "004_sandbox_finance.sql", "005_vouchers.sql", "006_vip_sandbox.sql", "007_merchant_checkout.sql", "008_merchant_sandbox.sql", "009_manual_treasury.sql", "010_sandbox_payouts.sql"}
 
 func Apply(ctx context.Context, db *pgxpool.Pool) error {
 	return apply(ctx, db, versions)

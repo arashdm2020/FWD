@@ -73,4 +73,30 @@ func TestManualRialDeposit(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(t, wallet[0].Available, "350.000000")
+
+	preview, err := s.PreviewPayout(ctx, senderID, "payout-1", "10", "SIM-BENEFICIARY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, preview.Net, "9.825000")
+	for _, step := range []struct{ actor, action, state string }{
+		{senderID, "reserve", "reserved"}, {testManager, "dispatch", "submitting"}, {testManager, "unknown", "unknown"},
+		{testReviewer, "evidence-confirmed", "confirmed"},
+	} {
+		result, err := s.ProgressPayout(ctx, step.actor, preview.ID, step.action)
+		if err != nil {
+			t.Fatal(step.action, err)
+		}
+		check(t, result.State, step.state)
+	}
+	wallet, err = s.Wallet(ctx, senderID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, wallet[0].Available, "340.000000")
+	var delivered int64
+	if err = db.QueryRow(ctx, "SELECT delivered FROM sandbox_payout_inventory WHERE asset='SIM-USDT' AND network='TRON'").Scan(&delivered); err != nil {
+		t.Fatal(err)
+	}
+	check(t, delivered, int64(9825000))
 }
