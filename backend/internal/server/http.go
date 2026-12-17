@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/arashdm2020/FWD/backend/internal/finance"
 	"github.com/arashdm2020/FWD/backend/internal/identity"
 	"github.com/arashdm2020/FWD/db/migrations"
 	"github.com/jackc/pgx/v5"
@@ -20,12 +21,14 @@ import (
 const cookieName = "fwd_session"
 
 type API struct {
-	config Config
-	store  identity.Store
+	config  Config
+	store   identity.Store
+	finance finance.Store
 }
 
 func Handler(config Config, db *pgxpool.Pool) http.Handler {
-	api := API{config, identity.Store{DB: db, Scope: identity.Scope{Environment: config.Environment, Brand: "fwd"}}}
+	scope := identity.Scope{Environment: config.Environment, Brand: "fwd"}
+	api := API{config, identity.Store{DB: db, Scope: scope}, finance.Store{DB: db, Scope: scope}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, map[string]string{"status": "ok"})
@@ -46,6 +49,7 @@ func Handler(config Config, db *pgxpool.Pool) http.Handler {
 		mux.HandleFunc("POST /v1/sandbox/sign-in/telegram", api.signIn("sandbox-telegram"))
 	}
 	mux.HandleFunc("POST /v1/session/logout", api.logout)
+	api.financialRoutes(mux)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var id [16]byte
@@ -79,9 +83,9 @@ func Handler(config Config, db *pgxpool.Pool) http.Handler {
 
 func allowedMethod(path string, fixture bool) (string, bool) {
 	switch path {
-	case "/healthz", "/readyz", "/v1/meta", "/v1/me":
+	case "/healthz", "/readyz", "/v1/meta", "/v1/me", "/v1/wallet", "/v1/activity", "/v1/receipt", "/v1/recipients/resolve":
 		return "GET, HEAD", true
-	case "/v1/session/logout":
+	case "/v1/session/logout", "/v1/transfers/preview", "/v1/transfers/confirm":
 		return "POST", true
 	case "/v1/sandbox/sign-in/web", "/v1/sandbox/sign-in/telegram":
 		return "POST", fixture

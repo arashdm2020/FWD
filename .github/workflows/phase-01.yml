@@ -1,6 +1,7 @@
-name: Phase 1 checks
+name: FWD checks
 on:
   pull_request:
+    branches: [main, feature/phase-01-foundation]
 
 permissions:
   contents: read
