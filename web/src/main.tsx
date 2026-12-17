@@ -1,3 +1,4 @@
+import { SandboxPayout } from './sandboxPayout'
 import { ManualTreasury } from './manualTreasury'
 import { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -148,6 +149,7 @@ function App() {
             <Route path="activity" element={<Activity actor={profile.id} />} />
             <Route path="activity/:ref" element={<TransferReceipt />} />
             <Route path="checkout/:order" element={<CheckoutPage />} />
+            <Route path="withdrawals" element={<SandboxPayout />} />
             <Route path="deposits" element={<ManualTreasury />} />
             <Route path="treasury-operations" element={<ManualTreasury operator />} />
             <Route path="merchant" element={<MerchantPage />} />
@@ -171,6 +173,7 @@ function Home({ actor }: { actor: string }) {
   return <>
     <div className="page-heading"><h1>{t('home')}</h1><p>{t('sandboxLedger')}</p></div>
     <Wallet />
+    <Link className="secondary action-link" to="/withdrawals">{t('sandboxWithdrawal')}</Link>
     <Link className="secondary action-link" to="/deposits">{t('manualDeposit')}</Link>
     <section className="panel" aria-labelledby="actions">
       <h2 id="actions">{t('actions')}</h2>

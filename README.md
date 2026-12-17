@@ -104,3 +104,6 @@ operator policies, scheduled reconciliation, integrated acceptance and restore
 drills. This branch is a partial Sandbox implementation.
 
 A partial USD payout slice is available at `POST /v1/treasury/payouts/preview` (session, idempotency key, decimal `amount` and synthetic `SIM-` destination) and `POST /v1/treasury/payouts/progress` (session, `id`, `action`). Preview holds nothing. The owner can reserve or cancel before dispatch. The demo executor can record dispatch, submission or uncertainty. The separate reviewer can register simulated definitive evidence. This fixture uses SIM-USDT on TRON at 1:1 with zero network expense. Other inventory records do not enable routes.
+
+See the [Phase 5 completion checklist](docs/phase-05-checklist.md) for the
+isolated Section 44 test and remaining Sandbox release work.

@@ -7,6 +7,30 @@ import (
 )
 
 func (api API) manualTreasuryRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/treasury/identity", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		var input struct {
+			Country  string `json:"country"`
+			Document string `json:"document"`
+		}
+		if !decodeFinancial(w, r, &input) {
+			return
+		}
+		id, err := api.vouchers.RequestIdentityReview(r.Context(), actor, input.Country, input.Document)
+		voucherResponse(w, map[string]string{"id": id}, err)
+	}))
+	mux.HandleFunc("POST /v1/treasury/identity/decision", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		var input struct {
+			ID       string `json:"id"`
+			Decision string `json:"decision"`
+			Reason   string `json:"reason"`
+		}
+		if !decodeFinancial(w, r, &input) {
+			return
+		}
+		err := api.vouchers.DecideIdentityReview(r.Context(), actor, input.ID, input.Decision, input.Reason)
+		voucherResponse(w, map[string]string{"state": input.Decision}, err)
+	}))
+
 	mux.HandleFunc("POST /v1/treasury/payouts/preview", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
 		var input struct {
 			Amount      string `json:"amount"`

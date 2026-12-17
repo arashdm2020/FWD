@@ -200,6 +200,14 @@ export const en = {
   manual_observe: "Simulate bank receipt",
   manual_approve: "Approve credit",
   manual_reject: "Reject",
+  sandboxWithdrawal: "Sandbox withdrawal",
+  sandboxDestination: "Synthetic destination",
+  sandboxNet: "Net payout",
+  sandboxCancel: "Cancel request",
+  payout_preview: "Preview",
+  payout_pending_liquidity: "Waiting for liquidity",
+  payout_reserved: "Reserved",
+  payout_cancelled: "Cancelled",
 }
 
 const fa: Record<keyof typeof en, string> = {
@@ -401,6 +409,14 @@ const fa: Record<keyof typeof en, string> = {
   manual_observe: "شبیه‌سازی رسید بانکی",
   manual_approve: "تأیید اعتبار",
   manual_reject: "رد",
+  sandboxWithdrawal: "برداشت آزمایشی",
+  sandboxDestination: "مقصد آزمایشی",
+  sandboxNet: "برداشت خالص",
+  sandboxCancel: "لغو درخواست",
+  payout_preview: "پیش‌نمایش",
+  payout_pending_liquidity: "در انتظار نقدینگی",
+  payout_reserved: "رزروشده",
+  payout_cancelled: "لغوشده",
 }
 
 export type Locale = 'en' | 'fa'

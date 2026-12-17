@@ -392,3 +392,222 @@ func TestMerchantSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSection44(t *testing.T) {
+	url := os.Getenv("FWD_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("FWD_TEST_DATABASE_URL is required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	admin, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close()
+	if _, err = admin.Exec(ctx, "CREATE SCHEMA section44_test"); err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Exec(context.Background(), "DROP SCHEMA section44_test CASCADE")
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = "section44_test"
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = migrations.Apply(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	scope := identity.Scope{Environment: "sandbox", Brand: "fwd"}
+	s := MerchantStore{VoucherStore{Store: Store{DB: db, Scope: scope}, Keys: NewVoucherKeys(), Clock: func() time.Time { return now }}}
+	identities := identity.Store{DB: db, Scope: scope}
+	senderCookie, err := identities.SignInFixture(ctx, "sandbox-web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipientCookie, err := identities.SignInFixture(ctx, "sandbox-recipient")
+	if err != nil {
+		t.Fatal(err)
+	}
+	principal := func(actor, service string) MerchantPrincipal {
+		t.Helper()
+		p, err := s.BrowserPrincipal(ctx, actor, service)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	manager := principal(testManager, MerchantDemoService)
+
+	voucher := func(actor, session, key string, c VoucherCommand) VoucherResult {
+		t.Helper()
+		result, err := s.Command(ctx, actor, session, key, c)
+		if err != nil {
+			t.Fatalf("voucher %s: %v", c.Action, err)
+		}
+		return result
+	}
+	secret := func(actor, session, id string) string {
+		t.Helper()
+		if err := s.StepUp(ctx, actor, session, true); err != nil {
+			t.Fatal(err)
+		}
+		code, err := s.Reveal(ctx, actor, session, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return code
+	}
+	command := func(p MerchantPrincipal, route, key string, c MerchantCommand) MerchantResult {
+		t.Helper()
+		if c.OperationID == "" {
+			c.OperationID = key
+		}
+		result, err := s.CommandMerchant(ctx, p, route, key, c)
+		if err != nil {
+			t.Fatalf("merchant %s:%s: %v", route, key, err)
+		}
+		return result
+	}
+	order := func(p MerchantPrincipal, key, amount string) MerchantResult {
+		t.Helper()
+		return command(p, "orders", key, MerchantCommand{OrderKey: key, Amount: amount, Currency: "USD"})
+	}
+	checkout := func(actor, session, voucherID, orderID string) (CheckoutTerms, string) {
+		t.Helper()
+		q, err := s.CheckoutPreview(ctx, actor, orderID, secret(actor, session, voucherID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		auth, err := s.ConfirmCheckout(ctx, actor, orderID, q.QuoteID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return q, auth.QuoteID
+	}
+	statement := func(p MerchantPrincipal) TreasuryStatement {
+		t.Helper()
+		rows, err := s.Treasury(ctx, p)
+		if err != nil || len(rows) != 2 {
+			t.Fatalf("treasury %v %+v", err, rows)
+		}
+		return rows[0]
+	}
+	wallet := func(actor string) string {
+		t.Helper()
+		balances, err := s.Wallet(ctx, actor)
+		if err != nil || len(balances) != 2 {
+			t.Fatalf("wallet: %v", err)
+		}
+		return balances[0].Available
+	}
+
+	// Reverse opening fixture credits through balanced journals in this isolated schema.
+	tx, err := s.begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	for _, actor := range []string{senderID, recipientID} {
+		for _, currency := range []string{"USD", "EUR"} {
+			var from, to string
+			var value int64
+			err = tx.QueryRow(ctx, `SELECT w.id::text,f.id::text,w.balance FROM ledger_accounts w JOIN ledger_accounts f USING(environment,brand_id,currency)
+   WHERE w.owner_id=$1 AND w.currency=$2 AND f.purpose='funding'`, actor, currency).Scan(&from, &to, &value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = s.post(ctx, tx, "voucher", nil, []posting{{from, currency, "debit", value}, {to, currency, "credit", value}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, actor := range []string{senderID, recipientID} {
+		id, err := s.RequestIdentityReview(ctx, actor, "IR", "identity_card")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = s.DecideIdentityReview(ctx, testReviewer, id, "approved", "Synthetic credential fixture"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	web, err := identities.SignInFixture(ctx, "sandbox-telegram")
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile, err := identities.Profile(ctx, web)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, profile.ID, senderID)
+	d, err := s.CreateManualDeposit(ctx, senderID, "section44", "80000000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.DecideManualDeposit(ctx, testManager, d.ID, "observe", "Synthetic statement"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.DecideManualDeposit(ctx, testReviewer, d.ID, "approve", "Matched statement"); err != nil {
+		t.Fatal(err)
+	}
+	check(t, wallet(senderID), "100.000000")
+
+	eighty := voucher(senderID, senderCookie, "issue-80", VoucherCommand{Action: "issue", Amount: "80", Currency: "USD", Kind: "standard"})
+	children := voucher(senderID, senderCookie, "split-80", VoucherCommand{Action: "split", VoucherID: eighty.VoucherID, Weights: []int{1, 1}})
+	offer, err := s.PreviewVoucher(ctx, senderID, VoucherPreviewInput{VoucherID: children.Children[0], Recipient: recipientID, Source: "wallet"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, offer.Fee, "0.011880")
+	sent := voucher(senderID, senderCookie, "send-80", VoucherCommand{Action: "send", RelatedID: offer.ID})
+	o := order(manager, "sec44", "30")
+	q, auth := checkout(recipientID, recipientCookie, sent.RelatedID, o.OrderID)
+	check(t, q.Change, "9.600000")
+	paid := command(manager, "redemptions", "cap-44", MerchantCommand{OrderID: o.OrderID, AuthorizationID: auth})
+	check(t, paid.Net, "29.550000")
+	before := wallet(recipientID)
+	r := command(manager, "refunds", "refund-44", MerchantCommand{OrderID: o.OrderID, Amount: "30", Currency: "USD"})
+	check(t, r.Missing, "0.450000")
+	command(manager, "funding", "fund-44", MerchantCommand{Amount: "0.45", Currency: "USD", Evidence: "sec44-shortfall"})
+	after := wallet(recipientID)
+	check(t, before, "0.000000")
+	check(t, after, "30.000000")
+	check(t, statement(manager).Reconciled, true)
+
+	check(t, voucher(senderID, senderCookie, "issue-80", VoucherCommand{Action: "issue", Amount: "80", Currency: "USD", Kind: "standard"}).Reference, eighty.Reference)
+	payout, err := s.PreviewPayout(ctx, recipientID, "section44", "10", "SIM-SECTION44")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct{ actor, action string }{
+		{recipientID, "reserve"}, {testManager, "dispatch"}, {testManager, "submitted"}, {testReviewer, "evidence-confirmed"},
+	} {
+		if _, err = s.ProgressPayout(ctx, step.actor, payout.ID, step.action); err != nil {
+			t.Fatal(step.action, err)
+		}
+	}
+	check(t, wallet(senderID), "19.988120")
+	check(t, wallet(recipientID), "20.000000")
+	check(t, statement(manager).Closing, "0.000000")
+	var codes, fees, paidOut int64
+	err = db.QueryRow(ctx, `SELECT
+ (SELECT balance FROM ledger_accounts WHERE purpose='voucher' AND currency='USD'),
+ (SELECT balance FROM ledger_accounts WHERE purpose='fee' AND currency='USD'),
+ (SELECT delivered FROM sandbox_payout_inventory WHERE asset='SIM-USDT' AND network='TRON')`).Scan(&codes, &fees, &paidOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, codes, int64(49200000))
+	check(t, fees, int64(1436880))
+	check(t, paidOut, int64(9825000))
+	check(t, int64(39988120)+codes+fees+paidOut, int64(100450000))
+}
