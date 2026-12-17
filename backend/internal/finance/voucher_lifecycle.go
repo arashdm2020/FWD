@@ -47,6 +47,16 @@ func (s VoucherStore) execute(ctx context.Context, tx pgx.Tx, actor, session str
 		if v.Issuer != actor || v.Transfers != 0 {
 			return voucherEffect{}, ErrRestricted
 		}
+		var treasuryIssued bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM merchant_issued_vouchers
+            WHERE (environment,brand_id,voucher_id)=($1,$2,$3))`,
+			s.Environment, s.Brand, v.Root).Scan(&treasuryIssued); err != nil {
+			return voucherEffect{}, err
+		}
+		if treasuryIssued {
+			return voucherEffect{}, ErrRestricted
+		}
+
 		return s.walletDisposition(ctx, tx, actor, v, "cancelled", 0)
 	default:
 		var fee int64

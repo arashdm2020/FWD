@@ -44,7 +44,7 @@ sh scripts/smoke.sh
 sh scripts/finance-smoke.sh
 ```
 
-See [OpenAPI](api/openapi.yaml) for the API contract. Merchant operations, external funding and payouts are outside Phase 3.
+See [OpenAPI](api/openapi.yaml) for the API contract. Phase 4 adds Sandbox merchant checkout and service treasuries. External funding and payouts remain outside this release.
 
 ## Sandbox voucher lifecycle
 
@@ -52,8 +52,39 @@ Open **Vouchers** with the default Sandbox account. On a fresh database, issue a
 
 Use **Send voucher** to preview a named recipient and fee source. **Send for acceptance** reserves the voucher until the recipient accepts, declines, or the offer expires. To exercise external Claim, reveal a child after confirming the Sandbox step-up, sign out, use **Sign in as demo recipient**, and enter the code under **Inbox**. Sign back in as the sender to review and authorize the Claim. Only the recipient can reveal the replacement. The former code is retired.
 
-The Visa/card, merchant, cash-out and live notification routes are outside this Sandbox. Scheduled notices are persisted and delivered to the Sandbox inbox. A voucher ceases to spend at expiry. Its beneficiary can request a fee-free wallet refund until the 168-hour deadline. Restricted timely requests stay pending for authorized review. Unclaimed amounts stay in the voucher liability.
+Card acquiring, live cash-out and external notifications are outside this Sandbox. Scheduled notices are persisted and delivered to the Sandbox inbox. A voucher ceases to spend at expiry. Its beneficiary can request a fee-free wallet refund until the 168-hour deadline. Restricted timely requests stay pending for authorized review. Unclaimed amounts stay in the voucher liability.
 
 Migrations 005 and 006 preserve existing wallets and seed only voucher policies, system accounts and membership fixtures. Compose persists the locally generated lookup and wrapping keys in the `voucher-keys` named volume. A direct API run uses the gitignored `.fwd/sandbox.key` by default. Use `FWD_VOUCHER_KEY_FILE` to select another private path and retain the same key with its database. Keep raw codes and key files out of logs, version control, and receipts.
 
 The Sandbox recipient has an independent VIP fixture. The membership screen shows configured 3, 6 and 12 month terms. Purchase is unavailable because approved prices and funding policy have not been supplied. Internal reviewed grants and settlement evidence support overlapping terms, qualified net turnover and linked reversals. The two demo personas do not generate independently reviewed turnover.
+
+## Sandbox merchant checkout
+
+1. Start the stack with `docker compose up --build`. In the browser sign in as **demo merchant**, select **Sandbox Books**, and create a USD 37 order with a unique merchant order number. Keep the FWD checkout URL.
+2. Sign out, enter as the customer, and issue a USD 100 Standard voucher. Reveal it with Sandbox step-up and enter it only at the FWD checkout URL. Review the service and USD 63 voucher change, then confirm.
+3. Return to the merchant workspace and capture the authorized order. The merchant response exposes its reference, USD 37 price, USD 0.555 fee and USD 36.445 treasury credit. Only the buyer sees the replacement.
+4. Request a USD 37 refund. The system reserves USD 36.445 and reports a USD 0.555 shortfall. In **Treasury**, post USD 0.555 using a unique synthetic evidence ID. The buyer receives USD 37 once. The service closes at zero, the USD 63 voucher remains, and checkout revenue remains USD 0.555.
+
+**Sandbox Studio** has a separate treasury, credentials, orders and webhook history. It permits partial refunds. The demo reviewer can approve turnover for an already settled Books purchase, and has read-only access to Studio. Related-party purchases, excessive daily purchases and repeated small-change conversions are blocked by Sandbox rules.
+
+### Server-to-server integration
+
+Use [the OpenAPI contract](api/openapi.yaml). The merchant manager can issue scoped Sandbox keys, rotate them or revoke them in **API keys**. Issuance and rotation reveal the new secret once. Use only a local backend process environment. In Bash, use `read -rs FWD_MERCHANT_KEY; export FWD_MERCHANT_KEY` to enter it without echoing it. Unset it when finished.
+
+```sh
+go run ./backend/cmd/merchant-sim order order-37 USD 37
+# Confirm the corresponding order in FWD as the buyer.
+go run ./backend/cmd/merchant-sim capture ORDER_ID
+go run ./backend/cmd/merchant-sim treasury
+go run ./backend/cmd/merchant-sim receipt TR-REFERENCE
+```
+
+The simulator calls the same Bearer-authenticated API as an integration partner and accepts only a loopback origin. Production integrations require HTTPS and a later release decision. For an uncertain response, look up the client operation ID or use the original operation ID, idempotency key and payload. For batches, reuse the original ordered envelope and optionally set `retryFailed=true`. A successful item is never redispatched. Pending refund or settlement status advances separately.
+
+### Sandbox treasury and delivery rules
+
+Policy v1 deducts the 3.7% treasury issuance or exit fee from the quoted gross. Issuance debits gross and credits the recipient's new voucher for net. A settlement request holds gross and shows the quoted fee. It neither dispatches funds nor recognizes that fee. Cancellation releases the hold and allows queued refunds to take priority. The statement reconciles inception-to-date journal lines and shows refund and settlement reserves separately. Sandbox purchases count toward VIP only after independent review of settled evidence, with linked reversals for completed refunds.
+
+Each service sends events only to its controlled local inbox. HMAC-SHA256 covers `UnixSeconds.eventUUID.rawBody` with a versioned service/destination key. The receiver validates scope, version and five-minute clock skew and deduplicates by consumer and event. A replay retries delivery with a fresh signature and the original event ID. An expired worker lease is recoverable. Review attempts in **Webhook history**.
+
+Migrations 007 and 008 add service and checkout tables, role fixtures, and zero-balance treasury accounts. They preserve prior wallets and voucher liabilities. No external settlement adapter, live webhook endpoint, payment provider or funded VIP purchase is enabled.

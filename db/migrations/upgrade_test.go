@@ -99,3 +99,48 @@ func TestUpgradeFromPhaseTwo(t *testing.T) {
 		t.Fatalf("unexpected upgraded data: %d %d %s", openings, accounts, tier)
 	}
 }
+
+func TestUpgradeFromPhaseThree(t *testing.T) {
+	url := os.Getenv("FWD_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("FWD_TEST_DATABASE_URL is required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	admin, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close()
+	if _, err = admin.Exec(ctx, "CREATE SCHEMA phase_four_upgrade"); err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Exec(context.Background(), "DROP SCHEMA phase_four_upgrade CASCADE")
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = "phase_four_upgrade"
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = apply(ctx, db, versions[:6]); err != nil {
+		t.Fatal(err)
+	}
+	if Ready(ctx, db) {
+		t.Fatal("Phase 3 database reported Phase 4 readiness")
+	}
+	if err = Apply(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	var openings, accounts int
+	if err = db.QueryRow(ctx, `SELECT (SELECT count(*) FROM journals WHERE kind='opening'),
+        (SELECT count(*) FROM ledger_accounts WHERE purpose='merchant' AND balance=0)`).Scan(&openings, &accounts); err != nil {
+		t.Fatal(err)
+	}
+	if openings != 4 || accounts != 4 || !Ready(ctx, db) {
+		t.Fatalf("unexpected upgraded data: %d %d", openings, accounts)
+	}
+}

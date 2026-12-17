@@ -96,6 +96,20 @@ func runVoucherSchedule(ctx context.Context, store finance.VoucherStore) {
 		if err != nil && ctx.Err() == nil {
 			slog.Warn("Sandbox voucher schedule did not complete")
 		}
+		merchant := finance.MerchantStore{VoucherStore: store}
+		runCtx, cancel = context.WithTimeout(ctx, 5*time.Second)
+		err = merchant.RunMerchantRefunds(runCtx)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("Sandbox refund schedule did not complete")
+		}
+		runCtx, cancel = context.WithTimeout(ctx, 5*time.Second)
+		err = merchant.RunMerchantDelivery(runCtx)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("Sandbox webhook schedule did not complete")
+		}
+
 		select {
 		case <-ctx.Done():
 			return

@@ -107,3 +107,7 @@ nav a[aria-current="page"] { color: var(--lime); background: var(--card); }
 .action-link { display: inline-flex; align-items: center; min-block-size: 44px; text-decoration: none; }
 .voucher-secret { overflow-wrap: anywhere; padding-block: .45rem; }
 .quick-actions [aria-pressed="true"] { border-color: var(--lime); color: var(--lime); }
+.merchant-service { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+.merchant-checkboxes { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
+.merchant-checkboxes label { display: inline-flex; align-items: center; gap: .35rem; }
+.merchant-checkboxes input { min-height: auto; accent-color: var(--lime); }

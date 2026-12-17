@@ -25,11 +25,12 @@ type API struct {
 	store    identity.Store
 	finance  finance.Store
 	vouchers finance.VoucherStore
+	merchant finance.MerchantStore
 }
 
 func Handler(config Config, db *pgxpool.Pool, vouchers finance.VoucherStore) http.Handler {
 	scope := identity.Scope{Environment: config.Environment, Brand: "fwd"}
-	api := API{config, identity.Store{DB: db, Scope: scope}, finance.Store{DB: db, Scope: scope}, vouchers}
+	api := API{config, identity.Store{DB: db, Scope: scope}, finance.Store{DB: db, Scope: scope}, vouchers, finance.MerchantStore{VoucherStore: vouchers}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, map[string]string{"status": "ok"})
@@ -49,10 +50,13 @@ func Handler(config Config, db *pgxpool.Pool, vouchers finance.VoucherStore) htt
 		mux.HandleFunc("POST /v1/sandbox/sign-in/web", api.signIn("sandbox-web"))
 		mux.HandleFunc("POST /v1/sandbox/sign-in/telegram", api.signIn("sandbox-telegram"))
 		mux.HandleFunc("POST /v1/sandbox/sign-in/recipient", api.signIn("sandbox-recipient"))
+		mux.HandleFunc("POST /v1/sandbox/sign-in/merchant", api.signIn("sandbox-merchant"))
+		mux.HandleFunc("POST /v1/sandbox/sign-in/observer", api.signIn("sandbox-observer"))
 	}
 	mux.HandleFunc("POST /v1/session/logout", api.logout)
 	api.financialRoutes(mux)
 	api.voucherRoutes(mux)
+	api.merchantRoutes(mux)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var id [16]byte
@@ -62,11 +66,12 @@ func Handler(config Config, db *pgxpool.Pool, vouchers finance.VoucherStore) htt
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		origin := r.Header.Get("Origin")
-		if (origin != "" && origin != config.Origin) || (r.Method == http.MethodPost && origin != config.Origin) {
+		serverToServer := strings.HasPrefix(r.URL.Path, "/v1/merchant/")
+		if (origin != "" && origin != config.Origin) || (r.Method == http.MethodPost && !serverToServer && origin != config.Origin) {
 			failure(w, 403, "invalid_origin")
 			return
 		}
-		handler, pattern := mux.Handler(r)
+		_, pattern := mux.Handler(r)
 		if pattern == "" {
 			if allow, exists := allowedMethod(r.URL.Path, config.FixtureAuth); exists {
 				w.Header().Set("Allow", allow)
@@ -79,7 +84,7 @@ func Handler(config Config, db *pgxpool.Pool, vouchers finance.VoucherStore) htt
 		response := &statusWriter{ResponseWriter: w, status: 200}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
-		handler.ServeHTTP(response, r.WithContext(ctx))
+		mux.ServeHTTP(response, r.WithContext(ctx))
 		slog.Info("request", "id", requestID, "route", pattern, "status", response.status)
 	})
 }
@@ -90,7 +95,7 @@ func allowedMethod(path string, fixture bool) (string, bool) {
 		return "GET, HEAD", true
 	case "/v1/session/logout", "/v1/transfers/preview", "/v1/transfers/confirm", "/v1/vouchers/preview", "/v1/vouchers/command", "/v1/vouchers/step-up", "/v1/vouchers/reveal":
 		return "POST", true
-	case "/v1/sandbox/sign-in/web", "/v1/sandbox/sign-in/telegram", "/v1/sandbox/sign-in/recipient":
+	case "/v1/sandbox/sign-in/web", "/v1/sandbox/sign-in/telegram", "/v1/sandbox/sign-in/recipient", "/v1/sandbox/sign-in/merchant", "/v1/sandbox/sign-in/observer":
 		return "POST", fixture
 	default:
 		return "", false
