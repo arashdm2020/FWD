@@ -1,0 +1,66 @@
+name: fwd
+
+x-api: &api
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  image: fwd-api:phase-01
+  environment:
+    FWD_ENV: ${FWD_ENV:-sandbox}
+    FWD_FIXTURE_AUTH: ${FWD_FIXTURE_AUTH:-true}
+    FWD_ORIGIN: ${FWD_ORIGIN:-http://localhost:8080}
+    FWD_ADDR: 0.0.0.0:8081
+    DATABASE_URL: postgres://fwd:fwd-local-only@postgres:5432/fwd?sslmode=disable
+  networks: [database, application]
+
+services:
+  postgres:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_DB: fwd
+      POSTGRES_USER: fwd
+      POSTGRES_PASSWORD: fwd-local-only
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U fwd -d fwd"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  migrate:
+    <<: *api
+    command: [migrate]
+    networks: [database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *api
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8081/readyz]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  web:
+    build: ./web
+    ports:
+      - "127.0.0.1:${FWD_PORT:-8080}:8080"
+    networks: [application]
+    depends_on:
+      api:
+        condition: service_healthy
+
+networks:
+  database:
+    internal: true
+  application:
+
+volumes:
+  postgres:

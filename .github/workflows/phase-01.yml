@@ -1,0 +1,45 @@
+name: Phase 1 checks
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17.6-alpine
+        env:
+          POSTGRES_DB: fwd_test
+          POSTGRES_USER: fwd_test
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U fwd_test -d fwd_test"
+          --health-interval 2s --health-timeout 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.24.0
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Go checks
+        env:
+          FWD_TEST_DATABASE_URL: postgres://fwd_test:test-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/fwd_test?sslmode=disable
+        run: |
+          test -z "$(gofmt -l backend db)"
+          go test ./...
+      - name: Web checks
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run build
