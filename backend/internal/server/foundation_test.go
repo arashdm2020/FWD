@@ -55,7 +55,7 @@ func TestFoundation(t *testing.T) {
 		t.Fatalf("channel identity mismatch: %v", err)
 	}
 	var users, links int
-	if err := db.QueryRow(ctx, "SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM identity_links)").Scan(&users, &links); err != nil || users != 2 || links != 2 {
+	if err := db.QueryRow(ctx, "SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM identity_links)").Scan(&users, &links); err != nil || users != 2 || links != 3 {
 		t.Fatalf("unexpected seed counts: users=%d links=%d error=%v", users, links, err)
 	}
 	if _, err := db.Exec(ctx, "INSERT INTO brands VALUES ('sandbox', 'other'), ('production', 'fwd')"); err != nil {

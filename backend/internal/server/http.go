@@ -21,14 +21,15 @@ import (
 const cookieName = "fwd_session"
 
 type API struct {
-	config  Config
-	store   identity.Store
-	finance finance.Store
+	config   Config
+	store    identity.Store
+	finance  finance.Store
+	vouchers finance.VoucherStore
 }
 
-func Handler(config Config, db *pgxpool.Pool) http.Handler {
+func Handler(config Config, db *pgxpool.Pool, vouchers finance.VoucherStore) http.Handler {
 	scope := identity.Scope{Environment: config.Environment, Brand: "fwd"}
-	api := API{config, identity.Store{DB: db, Scope: scope}, finance.Store{DB: db, Scope: scope}}
+	api := API{config, identity.Store{DB: db, Scope: scope}, finance.Store{DB: db, Scope: scope}, vouchers}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, map[string]string{"status": "ok"})
@@ -47,9 +48,11 @@ func Handler(config Config, db *pgxpool.Pool) http.Handler {
 	if config.Environment == "sandbox" && config.FixtureAuth {
 		mux.HandleFunc("POST /v1/sandbox/sign-in/web", api.signIn("sandbox-web"))
 		mux.HandleFunc("POST /v1/sandbox/sign-in/telegram", api.signIn("sandbox-telegram"))
+		mux.HandleFunc("POST /v1/sandbox/sign-in/recipient", api.signIn("sandbox-recipient"))
 	}
 	mux.HandleFunc("POST /v1/session/logout", api.logout)
 	api.financialRoutes(mux)
+	api.voucherRoutes(mux)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var id [16]byte
@@ -83,11 +86,11 @@ func Handler(config Config, db *pgxpool.Pool) http.Handler {
 
 func allowedMethod(path string, fixture bool) (string, bool) {
 	switch path {
-	case "/healthz", "/readyz", "/v1/meta", "/v1/me", "/v1/wallet", "/v1/activity", "/v1/receipt", "/v1/recipients/resolve":
+	case "/healthz", "/readyz", "/v1/meta", "/v1/me", "/v1/wallet", "/v1/activity", "/v1/receipt", "/v1/recipients/resolve", "/v1/vouchers", "/v1/vouchers/inbox", "/v1/vouchers/notices", "/v1/vouchers/history", "/v1/vip":
 		return "GET, HEAD", true
-	case "/v1/session/logout", "/v1/transfers/preview", "/v1/transfers/confirm":
+	case "/v1/session/logout", "/v1/transfers/preview", "/v1/transfers/confirm", "/v1/vouchers/preview", "/v1/vouchers/command", "/v1/vouchers/step-up", "/v1/vouchers/reveal":
 		return "POST", true
-	case "/v1/sandbox/sign-in/web", "/v1/sandbox/sign-in/telegram":
+	case "/v1/sandbox/sign-in/web", "/v1/sandbox/sign-in/telegram", "/v1/sandbox/sign-in/recipient":
 		return "POST", fixture
 	default:
 		return "", false

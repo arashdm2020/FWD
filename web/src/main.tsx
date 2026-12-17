@@ -4,7 +4,7 @@ import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, use
 import { useTranslation } from 'react-i18next'
 import i18nInstance from 'i18next'
 import { ApiError, request, type Meta, type Profile } from './api'
-import { vouchers } from './fixtures'
+import { RecentVouchers, VIPPanel, VoucherPage, VoucherReceipt } from './vouchers'
 import { Activity, Ltr, RecentActivity, Send, TransferReceipt, Wallet } from './finance'
 import { telegramHost, useHost } from './host'
 import { selectLocale, storedLocale, translationsReady, type Locale } from './i18n'
@@ -30,7 +30,7 @@ function App() {
   const navigate = useNavigate()
   const location = useLocation()
   const backToParent = useCallback(() => {
-    navigate(location.pathname.startsWith('/activity/') ? '/activity' : '/')
+    navigate(location.pathname.startsWith('/activity/') ? '/activity' : location.pathname.startsWith('/vouchers/') ? '/vouchers' : '/')
   }, [location.pathname, navigate])
   const back = state.status === 'ready' && state.profile && location.pathname !== '/' ? backToParent : undefined
   useHost(simulated, back)
@@ -59,7 +59,7 @@ function App() {
     return () => controller.abort()
   }, [load])
 
-  async function signIn(channel: 'web' | 'telegram') {
+  async function signIn(channel: 'web' | 'telegram' | 'recipient') {
     if (state.status !== 'ready') return
     setBusy(true)
     setError(false)
@@ -134,15 +134,17 @@ function App() {
                 {busy ? t('loading') : t(telegramHost ? 'signIn' : 'web')}
               </button>
               {!telegramHost && <button className="secondary" disabled={busy} onClick={() => void signIn('telegram')}>{t('telegram')}</button>}
+              <button className="secondary" disabled={busy} onClick={() => void signIn('recipient')}>{t('recipientDemo')}</button>
             </div> : <p className="notice">{t('fixturesOff')}</p>}
           </section>}
           {profile && <Routes>
             <Route index element={<Home actor={profile.id} />} />
-            <Route path="vouchers" element={<><PageHeading title={t('vouchers')} /><VoucherList detailed /></>} />
+            <Route path="vouchers" element={<VoucherPage key={profile.id} actor={profile.id} />} />
+            <Route path="vouchers/receipt/:ref" element={<VoucherReceipt />} />
             <Route path="activity" element={<Activity actor={profile.id} />} />
             <Route path="activity/:ref" element={<TransferReceipt />} />
             <Route path="send" element={<Send key={profile.id} actor={profile.id} />} />
-            <Route path="profile" element={<ProfilePage profile={profile} signOut={signOut} busy={busy} />} />
+            <Route path="profile" element={<><ProfilePage profile={profile} signOut={signOut} busy={busy} /><VIPPanel /></>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>}
         </main>
@@ -156,11 +158,6 @@ function App() {
   )
 }
 
-function PageHeading({ title }: { title: string }) {
-  const { t } = useTranslation()
-  return <div className="page-heading"><h1>{title}</h1><p>{t('synthetic')}</p></div>
-}
-
 function Home({ actor }: { actor: string }) {
   const { t } = useTranslation()
   return <>
@@ -168,33 +165,20 @@ function Home({ actor }: { actor: string }) {
     <Wallet />
     <section className="panel" aria-labelledby="actions">
       <h2 id="actions">{t('actions')}</h2>
-      <div className="quick-actions"><Link className="primary action-link" to="/send">{t('send')}</Link>{(['receive', 'issue', 'redeem'] as const).map((action) =>
-        <button key={action} disabled aria-describedby="unavailable">{t(action)}</button>)}</div>
-      <p id="unavailable" className="notice">{t('unavailable')}</p>
+      <div className="quick-actions"><Link className="primary action-link" to="/send">{t('send')}</Link>
+        <Link className="secondary action-link" to="/vouchers">{t('vouchers')}</Link></div>
     </section>
     <div className="lists-grid">
-      <section><div className="section-heading"><h2>{t('samples')}</h2><Link to="/vouchers">{t('viewAll')}</Link></div><VoucherList /></section>
+      <section><div className="section-heading"><h2>{t('recentVouchers')}</h2><Link to="/vouchers">{t('viewAll')}</Link></div><RecentVouchers /></section>
       <section><div className="section-heading"><h2>{t('recentActivity')}</h2><Link to="/activity">{t('viewAll')}</Link></div><RecentActivity actor={actor} /></section>
     </div>
   </>
 }
 
-function VoucherList({ detailed = false }: { detailed?: boolean }) {
-  const { t } = useTranslation()
-  return <ul className="record-list">
-    {vouchers.map((voucher) => <li key={voucher.code} className="record">
-      <div className="section-heading"><strong><Ltr>{voucher.amount}</Ltr></strong><span className="status">{t('active')}</span></div>
-      <p><Ltr>{voucher.code}</Ltr></p>
-      <p>{t('expiry')} <Ltr>{voucher.expiry}</Ltr></p>
-      {detailed && <p>{t('owned')} · {t('unlocked')}</p>}
-    </li>)}
-  </ul>
-}
-
 function ProfilePage({ profile, signOut, busy }: { profile: Profile; signOut: () => Promise<void>; busy: boolean }) {
   const { t, i18n } = useTranslation()
   return <>
-    <PageHeading title={t('profile')} />
+    <div className="page-heading"><h1>{t('profile')}</h1><p>{t('sandboxLedger')}</p></div>
     <article className="panel">
       <dl className="details">
         <div><dt>{t('displayName')}</dt><dd><bdi>{profile.displayName}</bdi></dd></div>

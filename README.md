@@ -1,6 +1,6 @@
 # FWD
 
-FWD provides an English/Persian financial Sandbox for the browser and the Telegram Mini App host. Phase 2 adds posted USD and EUR balances, balance transfers, activity, and receipts. Voucher cards remain read-only samples. The Sandbox makes no live identity, messaging or payment calls.
+FWD provides an English/Persian financial Sandbox for the browser and the Telegram Mini App host. Phase 2 adds posted USD and EUR balances, balance transfers, activity, and receipts. Phase 3 adds owner-scoped vouchers, split and transfer, external Claims, timely expiry refunds, and VIP status. The Sandbox makes no live identity, messaging or payment calls.
 
 ## Start the Sandbox
 
@@ -44,4 +44,16 @@ sh scripts/smoke.sh
 sh scripts/finance-smoke.sh
 ```
 
-See [OpenAPI](api/openapi.yaml) for the API contract. Voucher mutations, merchant operations, external funding and payouts are outside Phase 2.
+See [OpenAPI](api/openapi.yaml) for the API contract. Merchant operations, external funding and payouts are outside Phase 3.
+
+## Sandbox voucher lifecycle
+
+Open **Vouchers** with the default Sandbox account. On a fresh database, issue a USD 100 Standard voucher and split it with weights `70,30`. The parent retires and the children hold USD 69.30 and USD 29.70. The issuer’s wallet debits USD 100 at issue. At split, the outstanding voucher control liability falls to USD 99 and fee revenue rises by USD 1.
+
+Use **Send voucher** to preview a named recipient and fee source. **Send for acceptance** reserves the voucher until the recipient accepts, declines, or the offer expires. To exercise external Claim, reveal a child after confirming the Sandbox step-up, sign out, use **Sign in as demo recipient**, and enter the code under **Inbox**. Sign back in as the sender to review and authorize the Claim. Only the recipient can reveal the replacement. The former code is retired.
+
+The Visa/card, merchant, cash-out and live notification routes are outside this Sandbox. Scheduled notices are persisted and delivered to the Sandbox inbox. A voucher ceases to spend at expiry. Its beneficiary can request a fee-free wallet refund until the 168-hour deadline. Restricted timely requests stay pending for authorized review. Unclaimed amounts stay in the voucher liability.
+
+Migrations 005 and 006 preserve existing wallets and seed only voucher policies, system accounts and membership fixtures. Compose persists the locally generated lookup and wrapping keys in the `voucher-keys` named volume. A direct API run uses the gitignored `.fwd/sandbox.key` by default. Use `FWD_VOUCHER_KEY_FILE` to select another private path and retain the same key with its database. Keep raw codes and key files out of logs, version control, and receipts.
+
+The Sandbox recipient has an independent VIP fixture. The membership screen shows configured 3, 6 and 12 month terms. Purchase is unavailable because approved prices and funding policy have not been supplied. Internal reviewed grants and settlement evidence support overlapping terms, qualified net turnover and linked reversals. The two demo personas do not generate independently reviewed turnover.

@@ -1,7 +1,7 @@
 name: FWD checks
 on:
   pull_request:
-    branches: [main, feature/phase-01-foundation]
+    branches: [main, feature/phase-01-foundation, feature/phase-02-financial-core]
 
 permissions:
   contents: read

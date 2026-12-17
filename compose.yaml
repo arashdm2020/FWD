@@ -10,6 +10,7 @@ x-api: &api
     FWD_FIXTURE_AUTH: ${FWD_FIXTURE_AUTH:-true}
     FWD_ORIGIN: ${FWD_ORIGIN:-http://localhost:8080}
     FWD_ADDR: 0.0.0.0:8081
+    FWD_VOUCHER_KEY_FILE: /var/lib/fwd/keys/sandbox.key
     DATABASE_URL: postgres://fwd:fwd-local-only@postgres:5432/fwd?sslmode=disable
   networks: [database, application]
 
@@ -38,6 +39,8 @@ services:
         condition: service_healthy
 
   api:
+    volumes:
+      - voucher-keys:/var/lib/fwd/keys
     <<: *api
     depends_on:
       migrate:
@@ -63,4 +66,5 @@ networks:
   application:
 
 volumes:
+  voucher-keys:
   postgres:

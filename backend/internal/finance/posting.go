@@ -33,21 +33,15 @@ type journal struct {
 
 // post seals a journal and applies its projections through the database boundary.
 func (s Store) post(ctx context.Context, tx pgx.Tx, kind string, corrects *string, entries []posting) (journal, error) {
-	var result journal
-	for range 4 {
-		result.reference = reference()
-		err := tx.QueryRow(ctx, `INSERT INTO journals (environment,brand_id,kind,reference,corrects)
-            VALUES ($1,$2,$3,$4,$5) ON CONFLICT (environment,brand_id,reference) DO NOTHING RETURNING id::text`,
-			s.Environment, s.Brand, kind, result.reference, corrects).Scan(&result.id)
-		if err == nil {
-			break
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return journal{}, err
-		}
+	ref, err := s.allocateReference(ctx, tx, "journal")
+	if err != nil {
+		return journal{}, err
 	}
-	if result.id == "" {
-		return journal{}, errors.New("reference allocation failed")
+	result := journal{reference: ref}
+	err = tx.QueryRow(ctx, `INSERT INTO journals (environment,brand_id,kind,reference,corrects)
+        VALUES ($1,$2,$3,$4,$5) RETURNING id::text`, s.Environment, s.Brand, kind, ref, corrects).Scan(&result.id)
+	if err != nil {
+		return journal{}, err
 	}
 	for index, line := range entries {
 		if _, err := tx.Exec(ctx, `INSERT INTO ledger_entries VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
@@ -55,11 +49,26 @@ func (s Store) post(ctx context.Context, tx pgx.Tx, kind string, corrects *strin
 			return journal{}, err
 		}
 	}
-	_, err := tx.Exec(ctx, `UPDATE journals SET posted=true WHERE (environment,brand_id,id)=($1,$2,$3)`,
+	_, err = tx.Exec(ctx, `UPDATE journals SET posted=true WHERE (environment,brand_id,id)=($1,$2,$3)`,
 		s.Environment, s.Brand, result.id)
 	var dbErr *pgconn.PgError
 	if errors.As(err, &dbErr) && dbErr.Code == "22003" {
 		return journal{}, ErrInvalid
 	}
 	return result, err
+}
+
+func (s Store) allocateReference(ctx context.Context, tx pgx.Tx, source string) (string, error) {
+	for range 4 {
+		ref := reference()
+		tag, err := tx.Exec(ctx, `INSERT INTO public_financial_references VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+			s.Environment, s.Brand, ref, source)
+		if err != nil {
+			return "", err
+		}
+		if tag.RowsAffected() == 1 {
+			return ref, nil
+		}
+	}
+	return "", errors.New("reference allocation failed")
 }
