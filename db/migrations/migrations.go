@@ -12,9 +12,13 @@ import (
 //go:embed *.sql
 var files embed.FS
 
-var versions = []string{"001_foundation.sql", "002_sandbox.sql"}
+var versions = []string{"001_foundation.sql", "002_sandbox.sql", "003_financial_core.sql", "004_sandbox_finance.sql"}
 
 func Apply(ctx context.Context, db *pgxpool.Pool) error {
+	return apply(ctx, db, versions)
+}
+
+func apply(ctx context.Context, db *pgxpool.Pool, selected []string) error {
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		return err
@@ -26,7 +30,7 @@ func Apply(ctx context.Context, db *pgxpool.Pool) error {
 	if _, err := tx.Exec(ctx, "CREATE TABLE IF NOT EXISTS schema_migrations (version text PRIMARY KEY)"); err != nil {
 		return err
 	}
-	for _, version := range versions {
+	for _, version := range selected {
 		var applied bool
 		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version=$1)", version).Scan(&applied); err != nil {
 			return err

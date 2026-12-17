@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
+import i18nInstance from 'i18next'
 import { ApiError, request, type Meta, type Profile } from './api'
-import { activity, balances, vouchers } from './fixtures'
+import { vouchers } from './fixtures'
+import { Activity, Ltr, RecentActivity, Send, TransferReceipt, Wallet } from './finance'
 import { telegramHost, useHost } from './host'
 import { selectLocale, storedLocale, translationsReady, type Locale } from './i18n'
 import './styles.css'
@@ -14,10 +16,6 @@ const navigation = [
   { path: '/activity', label: 'activity', icon: '≡' },
   { path: '/profile', label: 'profile', icon: '◎' },
 ] as const
-
-function Ltr({ children }: { children: ReactNode }) {
-  return <bdi dir="ltr" className="numeric">{children}</bdi>
-}
 
 type PageState =
   | { status: 'loading' | 'error' }
@@ -48,12 +46,12 @@ function App() {
         }),
       ])
       if (signal?.aborted) return
-      if (profile && !localStorage.getItem('fwd.locale')) await i18n.changeLanguage(profile.locale)
+      if (profile && !localStorage.getItem('fwd.locale')) await i18nInstance.changeLanguage(profile.locale)
       if (!signal?.aborted) setState({ status: 'ready', meta, profile })
     } catch {
       if (!signal?.aborted) setState({ status: 'error' })
     }
-  }, [i18n])
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -139,10 +137,11 @@ function App() {
             </div> : <p className="notice">{t('fixturesOff')}</p>}
           </section>}
           {profile && <Routes>
-            <Route index element={<Home />} />
+            <Route index element={<Home actor={profile.id} />} />
             <Route path="vouchers" element={<><PageHeading title={t('vouchers')} /><VoucherList detailed /></>} />
-            <Route path="activity" element={<Activity />} />
-            <Route path="activity/:ref" element={<Receipt />} />
+            <Route path="activity" element={<Activity actor={profile.id} />} />
+            <Route path="activity/:ref" element={<TransferReceipt />} />
+            <Route path="send" element={<Send key={profile.id} actor={profile.id} />} />
             <Route path="profile" element={<ProfilePage profile={profile} signOut={signOut} busy={busy} />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>}
@@ -162,32 +161,20 @@ function PageHeading({ title }: { title: string }) {
   return <div className="page-heading"><h1>{title}</h1><p>{t('synthetic')}</p></div>
 }
 
-function Home() {
+function Home({ actor }: { actor: string }) {
   const { t } = useTranslation()
-  const [hidden, setHidden] = useState(true)
   return <>
-    <PageHeading title={t('home')} />
-    <section aria-labelledby="balances">
-      <div className="section-heading"><h2 id="balances">{t('balances')}</h2>
-        <button className="text-button" aria-pressed={!hidden} onClick={() => setHidden(!hidden)}>{t(hidden ? 'show' : 'hide')}</button>
-      </div>
-      <div className="balance-grid">
-        {balances.map(({ currency, title, available, reserved }) => <article className="balance" key={currency}>
-          <div className="section-heading"><h3>{t(title)}</h3><Ltr>{currency}</Ltr></div>
-          <dl><div><dt>{t('available')}</dt><dd className="money">{hidden ? t('masked') : <Ltr>{available}</Ltr>}</dd></div>
-            <div><dt>{t('reserved')}</dt><dd>{hidden ? t('masked') : <Ltr>{reserved}</Ltr>}</dd></div></dl>
-        </article>)}
-      </div>
-    </section>
+    <div className="page-heading"><h1>{t('home')}</h1><p>{t('sandboxLedger')}</p></div>
+    <Wallet />
     <section className="panel" aria-labelledby="actions">
       <h2 id="actions">{t('actions')}</h2>
-      <div className="quick-actions">{(['send', 'receive', 'issue', 'redeem'] as const).map((action) =>
+      <div className="quick-actions"><Link className="primary action-link" to="/send">{t('send')}</Link>{(['receive', 'issue', 'redeem'] as const).map((action) =>
         <button key={action} disabled aria-describedby="unavailable">{t(action)}</button>)}</div>
       <p id="unavailable" className="notice">{t('unavailable')}</p>
     </section>
     <div className="lists-grid">
-      <section><div className="section-heading"><h2>{t('recentVouchers')}</h2><Link to="/vouchers">{t('viewAll')}</Link></div><VoucherList /></section>
-      <section><div className="section-heading"><h2>{t('recentActivity')}</h2><Link to="/activity">{t('viewAll')}</Link></div><ActivityList entries={activity} /></section>
+      <section><div className="section-heading"><h2>{t('samples')}</h2><Link to="/vouchers">{t('viewAll')}</Link></div><VoucherList /></section>
+      <section><div className="section-heading"><h2>{t('recentActivity')}</h2><Link to="/activity">{t('viewAll')}</Link></div><RecentActivity actor={actor} /></section>
     </div>
   </>
 }
@@ -202,49 +189,6 @@ function VoucherList({ detailed = false }: { detailed?: boolean }) {
       {detailed && <p>{t('owned')} · {t('unlocked')}</p>}
     </li>)}
   </ul>
-}
-
-function ActivityList({ entries }: { entries: readonly (typeof activity)[number][] }) {
-  const { t } = useTranslation()
-  if (!entries.length) return <p className="panel" role="status">{t('empty')}</p>
-  return <ul className="record-list">{entries.map((record) => <li key={record.ref}>
-    <Link className="record record-link" to={'/activity/' + record.ref}>
-      <div className="section-heading"><strong>{t(record.title)}</strong><Ltr>{record.amount}</Ltr></div>
-      <p><Ltr>{record.ref}</Ltr></p>
-      <p>{t('completed')}</p>
-    </Link>
-  </li>)}</ul>
-}
-
-function Activity() {
-  const { t } = useTranslation()
-  const [search, setSearch] = useState('')
-  return <>
-    <PageHeading title={t('activity')} />
-    <label className="search">{t('search')}<input dir="ltr" type="search" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
-    <ActivityList entries={activity.filter((row) => row.ref.includes(search.trim().toUpperCase()))} />
-  </>
-}
-
-function Receipt() {
-  const { t } = useTranslation()
-  const { ref } = useParams()
-  const receipt = activity.find((entry) => entry.ref === ref)
-  if (!receipt) return <><PageHeading title={t('unknownRoute')} /><Link to="/activity">{t('activity')}</Link></>
-  return <>
-    <PageHeading title={t('receipt')} />
-    <article className="panel">
-      <h2>{t(receipt.title)}</h2>
-      <dl className="details">
-        <div><dt>{t('reference')}</dt><dd><Ltr>{receipt.ref}</Ltr></dd></div>
-        <div><dt>{t('amount')}</dt><dd><Ltr>{receipt.amount}</Ltr></dd></div>
-        <div><dt>{t('fee')}</dt><dd><Ltr>{receipt.fee}</Ltr></dd></div>
-        <div><dt>{t('date')}</dt><dd><Ltr>{receipt.date}</Ltr></dd></div>
-        <div><dt>{t('state')}</dt><dd>{t('completed')}</dd></div>
-      </dl>
-      <Link to="/activity">{t('activity')}</Link>
-    </article>
-  </>
 }
 
 function ProfilePage({ profile, signOut, busy }: { profile: Profile; signOut: () => Promise<void>; busy: boolean }) {

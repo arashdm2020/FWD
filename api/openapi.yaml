@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
-  title: FWD Phase 1 API
-  version: 0.1.0
+  title: FWD Sandbox API
+  version: 0.2.0
 servers:
   - url: http://localhost:8080
 paths:
@@ -100,7 +100,208 @@ paths:
               schema: { type: string }
         '403': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
+  /v1/wallet:
+    get:
+      operationId: walletBalances
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Available and reserved balances for the authenticated wallet.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [currency, available, reserved]
+                  properties:
+                    currency: { $ref: '#/components/schemas/Currency' }
+                    available: { $ref: '#/components/schemas/Amount' }
+                    reserved: { $ref: '#/components/schemas/Amount' }
+        '401': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/recipients/resolve:
+    get:
+      operationId: resolveRecipient
+      security: [{ session: [] }]
+      parameters:
+        - in: query
+          name: recipient
+          required: true
+          schema: { type: string }
+          description: Immutable FWD username, optionally prefixed with @, or a stable account UUID.
+      responses:
+        '200':
+          description: Eligible recipient in the authenticated tenant.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Party' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/transfers/preview:
+    post:
+      operationId: previewBalanceTransfer
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [recipientId, currency, amount]
+              properties:
+                recipientId: { type: string, format: uuid }
+                currency: { $ref: '#/components/schemas/Currency' }
+                amount: { $ref: '#/components/schemas/Amount' }
+      responses:
+        '201':
+          description: Five-minute preview bound to the authenticated sender, recipient and policy.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/TransferTerms'
+                  - type: object
+                    required: [id, expiresAt]
+                    properties:
+                      id: { type: string, format: uuid }
+                      expiresAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/transfers/confirm:
+    post:
+      operationId: confirmBalanceTransfer
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, pattern: '^[a-zA-Z0-9._-]{1,100}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [previewId]
+              properties:
+                previewId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Committed receipt. An exact replay returns the original result.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Stale preview, already consumed preview, or reuse of a key with different input.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code, requestId]
+                    properties:
+                      code: { enum: [stale_preview, preview_consumed, idempotency_conflict] }
+                      requestId: { type: string }
+        '415': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/activity:
+    get:
+      operationId: transferActivity
+      security: [{ session: [] }]
+      parameters:
+        - in: query
+          name: reference
+          schema: { type: string, maxLength: 24 }
+          description: Optional case-insensitive reference substring.
+      responses:
+        '200':
+          description: Up to 50 authorized transfers, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Receipt' }
+        '401': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/receipt:
+    get:
+      operationId: transferReceipt
+      security: [{ session: [] }]
+      parameters:
+        - in: query
+          name: reference
+          required: true
+          schema: { $ref: '#/components/schemas/Reference' }
+      responses:
+        '200':
+          description: Receipt accessible to its sender or recipient.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
 components:
+  schemas:
+    Amount:
+      type: string
+      pattern: '^[0-9]{1,13}(\.[0-9]{1,6})?$'
+      description: Decimal amount. Requests must be positive and fit signed 64-bit millionths. Responses use six decimal places.
+    Currency:
+      enum: [USD, EUR]
+    Reference:
+      type: string
+      pattern: '^TR-[0-9A-HJKMNP-TV-Z]{8}-[0-9A-HJKMNP-TV-Z]{3}-[0-9A-HJKMNP-TV-Z]{2}-[0-9A-HJKMNP-TV-Z]{5}$'
+    Party:
+      type: object
+      required: [id, username, displayName]
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: string }
+        displayName: { type: string }
+    TransferTerms:
+      type: object
+      required: [recipient, currency, tier, principal, fee, total, net, policyVersion]
+      properties:
+        recipient: { $ref: '#/components/schemas/Party' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        tier: { enum: [standard, vip] }
+        principal: { $ref: '#/components/schemas/Amount' }
+        fee: { $ref: '#/components/schemas/Amount' }
+        total: { $ref: '#/components/schemas/Amount' }
+        net: { $ref: '#/components/schemas/Amount' }
+        policyVersion: { type: integer }
+    Receipt:
+      allOf:
+        - $ref: '#/components/schemas/TransferTerms'
+        - type: object
+          required: [reference, sender, occurredAt]
+          properties:
+            reference: { $ref: '#/components/schemas/Reference' }
+            sender: { $ref: '#/components/schemas/Party' }
+            occurredAt: { type: string, format: date-time }
   securitySchemes:
     session:
       type: apiKey
