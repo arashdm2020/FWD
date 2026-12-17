@@ -4,7 +4,8 @@ import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, use
 import { useTranslation } from 'react-i18next'
 import i18nInstance from 'i18next'
 import { ApiError, request, type Meta, type Profile } from './api'
-import { RecentVouchers, VIPPanel, VoucherPage, VoucherReceipt } from './vouchers'
+import { CheckoutPage, MerchantPage, ProfileExtras } from './merchant'
+import { RecentVouchers, VoucherPage, VoucherReceipt } from './vouchers'
 import { Activity, Ltr, RecentActivity, Send, TransferReceipt, Wallet } from './finance'
 import { telegramHost, useHost } from './host'
 import { selectLocale, storedLocale, translationsReady, type Locale } from './i18n'
@@ -59,7 +60,7 @@ function App() {
     return () => controller.abort()
   }, [load])
 
-  async function signIn(channel: 'web' | 'telegram' | 'recipient') {
+  async function signIn(channel: 'web' | 'telegram' | 'recipient' | 'merchant' | 'observer') {
     if (state.status !== 'ready') return
     setBusy(true)
     setError(false)
@@ -71,7 +72,7 @@ function App() {
       else sessionStorage.removeItem('fwd.host')
       setSimulated(mock)
       setState({ status: 'ready', meta: state.meta, profile })
-      navigate('/', { replace: true })
+      navigate(channel === 'merchant' || channel === 'observer' ? '/merchant' : location.pathname.startsWith('/checkout/') ? location.pathname : '/', { replace: true })
     } catch {
       setError(true)
     } finally {
@@ -135,6 +136,8 @@ function App() {
               </button>
               {!telegramHost && <button className="secondary" disabled={busy} onClick={() => void signIn('telegram')}>{t('telegram')}</button>}
               <button className="secondary" disabled={busy} onClick={() => void signIn('recipient')}>{t('recipientDemo')}</button>
+              <button className="secondary" disabled={busy} onClick={() => void signIn('merchant')}>{t('merchantSignIn')}</button>
+              <button className="secondary" disabled={busy} onClick={() => void signIn('observer')}>{t('merchantReviewerSignIn')}</button>
             </div> : <p className="notice">{t('fixturesOff')}</p>}
           </section>}
           {profile && <Routes>
@@ -143,8 +146,10 @@ function App() {
             <Route path="vouchers/receipt/:ref" element={<VoucherReceipt />} />
             <Route path="activity" element={<Activity actor={profile.id} />} />
             <Route path="activity/:ref" element={<TransferReceipt />} />
+            <Route path="checkout/:order" element={<CheckoutPage />} />
+            <Route path="merchant" element={<MerchantPage />} />
             <Route path="send" element={<Send key={profile.id} actor={profile.id} />} />
-            <Route path="profile" element={<><ProfilePage profile={profile} signOut={signOut} busy={busy} /><VIPPanel /></>} />
+            <Route path="profile" element={<><ProfilePage profile={profile} signOut={signOut} busy={busy} /><ProfileExtras /></>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>}
         </main>

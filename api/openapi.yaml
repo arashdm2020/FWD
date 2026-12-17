@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: FWD Sandbox API
-  version: 0.3.0
+  version: 0.4.0
 servers:
   - url: http://localhost:8080
 paths:
@@ -465,8 +465,2134 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
+  /v1/merchant/orders:
+    post:
+      operationId: merchantCreateOrder
+      description: Create an immutable priced order. The customer opens /checkout/{orderId}
+        in FWD.
+      security:
+      - merchantBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantCreateOrderInput'
+            example:
+              operationId: order-demo-37
+              orderKey: demo-37
+              currency: USD
+              amount: '37'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant-console/orders:
+    post:
+      operationId: consoleCreateOrder
+      description: Create an immutable priced order. The customer opens /checkout/{orderId}
+        in FWD.
+      security:
+      - session: []
+      parameters:
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantCreateOrderInput'
+            example:
+              operationId: order-demo-37
+              orderKey: demo-37
+              currency: USD
+              amount: '37'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant/redemptions:
+    post:
+      operationId: merchantRedeemOrder
+      description: Capture the named, explicitly confirmed authorization. The service
+        never receives the voucher code or the change destination.
+      security:
+      - merchantBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantRedeemOrderInput'
+            example:
+              operationId: capture-demo-37
+              orderId: 181cb738-4408-4310-b3f9-01e748df61ed
+              authorizationId: 181cb738-4408-4310-b3f9-01e748df61ee
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+              example:
+                operationId: capture-demo-37
+                orderId: 181cb738-4408-4310-b3f9-01e748df61ed
+                reference: TR-00000000-000-00-00001
+                state: settled
+                version: 2
+                policyVersion: 1
+                currency: USD
+                gross: '37.000000'
+                fee: '0.555000'
+                net: '36.445000'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant-console/redemptions:
+    post:
+      operationId: consoleRedeemOrder
+      description: Capture the named, explicitly confirmed authorization. The service
+        never receives the voucher code or the change destination.
+      security:
+      - session: []
+      parameters:
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantRedeemOrderInput'
+            example:
+              operationId: capture-demo-37
+              orderId: 181cb738-4408-4310-b3f9-01e748df61ed
+              authorizationId: 181cb738-4408-4310-b3f9-01e748df61ee
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+              example:
+                operationId: capture-demo-37
+                orderId: 181cb738-4408-4310-b3f9-01e748df61ed
+                reference: TR-00000000-000-00-00001
+                state: settled
+                version: 2
+                policyVersion: 1
+                currency: USD
+                gross: '37.000000'
+                fee: '0.555000'
+                net: '36.445000'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant/vouchers:
+    post:
+      operationId: merchantIssueTreasuryVoucher
+      description: Post a treasury-backed voucher to the quoted recipient. Sandbox policy
+        v1 deducts 3.7% from gross. The recipient sees the voucher in FWD.
+      security:
+      - merchantBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantIssueTreasuryVoucherInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant-console/vouchers:
+    post:
+      operationId: consoleIssueTreasuryVoucher
+      description: Post a treasury-backed voucher to the quoted recipient. Sandbox policy
+        v1 deducts 3.7% from gross. The recipient sees the voucher in FWD.
+      security:
+      - session: []
+      parameters:
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantIssueTreasuryVoucherInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant/withdrawals:
+    post:
+      operationId: merchantHoldSettlement
+      description: Reserve gross in the service treasury. Deduct the quoted 3.7% from
+        gross when presenting expected net. This phase neither dispatches nor recognizes
+        the quoted fee.
+      security:
+      - merchantBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantHoldSettlementInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '202':
+          description: Funded hold or refund awaiting funding or review. Query the reference.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant-console/withdrawals:
+    post:
+      operationId: consoleHoldSettlement
+      description: Reserve gross in the service treasury. Deduct the quoted 3.7% from
+        gross when presenting expected net. This phase neither dispatches nor recognizes
+        the quoted fee.
+      security:
+      - session: []
+      parameters:
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantHoldSettlementInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '202':
+          description: Funded hold or refund awaiting funding or review. Query the reference.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant/refunds:
+    post:
+      operationId: merchantRequestRefund
+      description: Request compensation from the original service treasury to the named
+        order’s original buyer. Pending plus completed claims are capped at the original
+        price.
+      security:
+      - merchantBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantRequestRefundInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '202':
+          description: Funded hold or refund awaiting funding or review. Query the reference.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant-console/refunds:
+    post:
+      operationId: consoleRequestRefund
+      description: Request compensation from the original service treasury to the named
+        order’s original buyer. Pending plus completed claims are capped at the original
+        price.
+      security:
+      - session: []
+      parameters:
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantRequestRefundInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '202':
+          description: Funded hold or refund awaiting funding or review. Query the reference.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant/cancel-withdrawal:
+    post:
+      operationId: merchantCancelSettlement
+      description: Release an undispatched Sandbox settlement hold.
+      security:
+      - merchantBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantCancelSettlementInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant-console/cancel-withdrawal:
+    post:
+      operationId: consoleCancelSettlement
+      description: Release an undispatched Sandbox settlement hold.
+      security:
+      - session: []
+      parameters:
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantCancelSettlementInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant-console/funding:
+    post:
+      operationId: consolePostSyntheticFunding
+      description: Post a balanced synthetic funding journal against a unique evidence
+        identifier, then resume eligible pending refunds.
+      security:
+      - session: []
+      parameters:
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantPostSyntheticFundingInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant-console/review-purchase:
+    post:
+      operationId: consoleApproveTurnover
+      description: An independent Sandbox reviewer accepts evidence for a settled purchase.
+        Existing and future refunds reverse eligible value.
+      security:
+      - session: []
+      parameters:
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantApproveTurnoverInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant/operations/{operation}:
+    get:
+      operationId: merchantOperation
+      description: Recover the immutable operation result by its client operation ID
+        after an uncertain response.
+      security:
+      - merchantBearer: []
+      parameters:
+      - name: operation
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant/transactions/{reference}:
+    get:
+      operationId: merchantTransaction
+      description: Read the current scoped transaction or batch item by reference.
+      security:
+      - merchantBearer: []
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Reference'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant/batches:
+    post:
+      operationId: merchantBatch
+      description: Validate every item before dispatch. The request body limit is 16 KiB. Replay the same envelope and
+        key to resume unfinished items. Set retryFailed=true to also rerun failed items.
+        Already committed items never dispatch again.
+      security:
+      - merchantBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+      - name: retryFailed
+        in: query
+        required: false
+        schema:
+          type: boolean
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantBatchInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantBatchResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant/treasury:
+    get:
+      operationId: merchantTreasury
+      description: Reconcile each currency from treasury journal lines; refund and settlement
+        reservations are counted once.
+      security:
+      - merchantBearer: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ServiceStatement'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant/authorization:
+    get:
+      operationId: merchantAuthorization
+      description: Get a confirmed, unexpired authorization for an order belonging to
+        this service.
+      security:
+      - merchantBearer: []
+      parameters:
+      - name: orderId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - authorizationId
+                properties:
+                  authorizationId:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant/treasury/preview:
+    post:
+      operationId: merchantPreviewExit
+      description: Review gross, fee, net and reservation before confirming a single-use
+        treasury quote.
+      security:
+      - merchantBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantExitInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantExitQuote'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant-console/treasury:
+    get:
+      operationId: consoleTreasury
+      description: Reconcile each currency from treasury journal lines; refund and settlement
+        reservations are counted once.
+      security:
+      - session: []
+      parameters:
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ServiceStatement'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant-console/authorization:
+    get:
+      operationId: consoleAuthorization
+      description: Get a confirmed, unexpired authorization for an order belonging to
+        this service.
+      security:
+      - session: []
+      parameters:
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: orderId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - authorizationId
+                properties:
+                  authorizationId:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant-console/preview:
+    post:
+      operationId: consolePreviewExit
+      description: Review gross, fee, net and reservation before confirming a single-use
+        treasury quote.
+      security:
+      - session: []
+      parameters:
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MerchantExitInput'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantExitQuote'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant-console/services:
+    get:
+      operationId: consoleServices
+      description: List only the services assigned to the signed-in Sandbox actor.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MerchantService'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant-console/activity:
+    get:
+      operationId: consoleActivity
+      description: Service orders and recent, sanitized operation states.
+      security:
+      - session: []
+      parameters:
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantActivity'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant-console/credentials:
+    get:
+      operationId: consoleCredentials
+      description: Service key metadata. Secrets are never listed.
+      security:
+      - session: []
+      parameters:
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MerchantCredential'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: consoleChangeCredential
+      description: Issue, rotate or revoke a scoped Sandbox service key. Issuance and
+        rotation return the secret exactly once.
+      security:
+      - session: []
+      parameters:
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - action
+              additionalProperties: false
+              properties:
+                action:
+                  type: string
+                  enum:
+                  - issue
+                  - rotate
+                  - revoke
+                id:
+                  type: string
+                  format: uuid
+                label:
+                  type: string
+                permissions:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantCredential'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant-console/deliveries:
+    get:
+      operationId: consoleDeliveries
+      description: Delivery state and safe attempt history for the selected service.
+      security:
+      - session: []
+      parameters:
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MerchantDelivery'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/merchant-console/deliveries/replay:
+    post:
+      operationId: consoleReplayDelivery
+      description: Requeue a delivered or failed event using its stable ID. Never replay
+        its originating financial command.
+      security:
+      - session: []
+      parameters:
+      - name: serviceId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - eventId
+              - destinationId
+              additionalProperties: false
+              properties:
+                eventId:
+                  type: string
+                  format: uuid
+                destinationId:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - state
+                properties:
+                  state:
+                    type: string
+                    enum:
+                    - queued
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/checkout/{order}:
+    get:
+      operationId: checkoutOrder
+      description: Read priced checkout. Replacement and change details are returned
+        only to its original buyer.
+      security:
+      - session: []
+      parameters:
+      - name: order
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutTerms'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/checkout/{order}/preview:
+    post:
+      operationId: checkoutPreview
+      description: Validate the raw code in the signed-in FWD page and return price,
+        verified service and change route.
+      security:
+      - session: []
+      parameters:
+      - name: order
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              additionalProperties: false
+              properties:
+                code:
+                  type: string
+                  writeOnly: true
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutTerms'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/checkout/{order}/confirm:
+    post:
+      operationId: checkoutConfirm
+      description: Bind explicit customer consent to the unchanged order, voucher and
+        preview terms.
+      security:
+      - session: []
+      parameters:
+      - name: order
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - quoteId
+              additionalProperties: false
+              properties:
+                quoteId:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutTerms'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/sandbox/sign-in/merchant:
+    post:
+      operationId: signInSandboxMerchant
+      description: Start a predefined Sandbox console session.
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      responses:
+        '204':
+          description: Success
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/sandbox/sign-in/observer:
+    post:
+      operationId: signInSandboxObserver
+      description: Start a predefined Sandbox console session.
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      responses:
+        '204':
+          description: Success
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
 components:
   schemas:
+    MerchantResult:
+      type: object
+      required:
+      - reference
+      - state
+      - version
+      properties:
+        operationId:
+          type: string
+        state:
+          type: string
+        nextAction:
+          type: string
+        reference:
+          $ref: '#/components/schemas/Reference'
+        version:
+          type: integer
+        policyVersion:
+          type: integer
+        orderId:
+          type: string
+          format: uuid
+        settlementId:
+          type: string
+          format: uuid
+        refundId:
+          type: string
+          format: uuid
+        currency:
+          $ref: '#/components/schemas/Currency'
+        gross:
+          $ref: '#/components/schemas/Amount'
+        fee:
+          $ref: '#/components/schemas/Amount'
+        net:
+          $ref: '#/components/schemas/Amount'
+        reserved:
+          $ref: '#/components/schemas/Amount'
+        missing:
+          $ref: '#/components/schemas/Amount'
+    MerchantService:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+          - manager
+          - operator
+          - observer
+          - reviewer
+        partialRefunds:
+          type: boolean
+        settlementRoute:
+          type: string
+          enum:
+          - sandbox_hold
+    ServiceStatement:
+      type: object
+      properties:
+        currency:
+          $ref: '#/components/schemas/Currency'
+        reconciled:
+          type: boolean
+        opening:
+          $ref: '#/components/schemas/Amount'
+        sales:
+          $ref: '#/components/schemas/Amount'
+        saleFees:
+          $ref: '#/components/schemas/Amount'
+        funding:
+          $ref: '#/components/schemas/Amount'
+        refunds:
+          $ref: '#/components/schemas/Amount'
+        issuance:
+          $ref: '#/components/schemas/Amount'
+        issuanceFees:
+          $ref: '#/components/schemas/Amount'
+        settlementHeld:
+          $ref: '#/components/schemas/Amount'
+        settlementFeesQuoted:
+          $ref: '#/components/schemas/Amount'
+        refundHeld:
+          $ref: '#/components/schemas/Amount'
+        closing:
+          $ref: '#/components/schemas/Amount'
+        reserved:
+          $ref: '#/components/schemas/Amount'
+        available:
+          $ref: '#/components/schemas/Amount'
+    MerchantOrder:
+      type: object
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        orderKey:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+        currency:
+          $ref: '#/components/schemas/Currency'
+        amount:
+          $ref: '#/components/schemas/Amount'
+        state:
+          type: string
+          enum:
+          - open
+          - authorized
+          - settled
+          - expired
+        reference:
+          $ref: '#/components/schemas/Reference'
+        refunded:
+          $ref: '#/components/schemas/Amount'
+        pending:
+          $ref: '#/components/schemas/Amount'
+    MerchantActivity:
+      type: object
+      required:
+      - orders
+      - operations
+      properties:
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/MerchantOrder'
+        operations:
+          type: array
+          items:
+            $ref: '#/components/schemas/MerchantResult'
+    MerchantExitQuote:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        currency:
+          $ref: '#/components/schemas/Currency'
+        gross:
+          $ref: '#/components/schemas/Amount'
+        fee:
+          $ref: '#/components/schemas/Amount'
+        net:
+          $ref: '#/components/schemas/Amount'
+        reserved:
+          $ref: '#/components/schemas/Amount'
+        expiresAt:
+          type: string
+          format: date-time
+        policyVersion:
+          type: integer
+        recipient:
+          $ref: '#/components/schemas/Party'
+    CheckoutTerms:
+      type: object
+      required:
+      - orderId
+      - service
+      - serviceId
+      - currency
+      - price
+      - expiresAt
+      - state
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        service:
+          type: string
+        serviceId:
+          type: string
+          format: uuid
+        currency:
+          $ref: '#/components/schemas/Currency'
+        price:
+          $ref: '#/components/schemas/Amount'
+        expiresAt:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum:
+          - open
+          - preview
+          - authorized
+          - settled
+          - expired
+        quoteId:
+          type: string
+          format: uuid
+        change:
+          $ref: '#/components/schemas/Amount'
+        changeRoute:
+          type: string
+          enum:
+          - none
+          - wallet
+          - voucher
+        replacementId:
+          type: string
+          format: uuid
+        reference:
+          $ref: '#/components/schemas/Reference'
+    MerchantCredential:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+            enum:
+            - read
+            - orders
+            - redeem
+            - issue
+            - withdraw
+            - refund
+            - batch
+        createdAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type: string
+          format: date-time
+        secret:
+          type: string
+          description: Returned only by issuance or rotation. Copy to the local merchant
+            backend.
+    MerchantDelivery:
+      type: object
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        destinationId:
+          type: string
+          format: uuid
+        type:
+          type: string
+        reference:
+          $ref: '#/components/schemas/Reference'
+        status:
+          type: string
+          enum:
+          - pending
+          - leased
+          - delivered
+          - dead
+        attempts:
+          type: integer
+        dueAt:
+          type: string
+          format: date-time
+        error:
+          type: string
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              number:
+                type: integer
+              startedAt:
+                type: string
+                format: date-time
+              finishedAt:
+                type: string
+                format: date-time
+              outcome:
+                type: string
+    MerchantBatchResult:
+      type: object
+      properties:
+        reference:
+          $ref: '#/components/schemas/Reference'
+        pending:
+          type: integer
+        completed:
+          type: integer
+        failed:
+          type: integer
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              reference:
+                $ref: '#/components/schemas/Reference'
+              status:
+                type: string
+                enum:
+                - pending
+                - completed
+                - failed
+              result:
+                $ref: '#/components/schemas/MerchantResult'
+              error:
+                type: string
+    MerchantExitInput:
+      type: object
+      required:
+      - route
+      - currency
+      - amount
+      additionalProperties: false
+      properties:
+        route:
+          type: string
+          enum:
+          - vouchers
+          - withdrawals
+        currency:
+          $ref: '#/components/schemas/Currency'
+        amount:
+          $ref: '#/components/schemas/Amount'
+        recipient:
+          type: string
+    MerchantCreateOrderInput:
+      type: object
+      required:
+      - operationId
+      - orderKey
+      - amount
+      - currency
+      additionalProperties: false
+      properties:
+        operationId:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+        orderKey:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+        amount:
+          $ref: '#/components/schemas/Amount'
+        currency:
+          $ref: '#/components/schemas/Currency'
+    MerchantRedeemOrderInput:
+      type: object
+      required:
+      - operationId
+      - orderId
+      - authorizationId
+      additionalProperties: false
+      properties:
+        operationId:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+        orderId:
+          type: string
+          format: uuid
+        authorizationId:
+          type: string
+          format: uuid
+    MerchantIssueTreasuryVoucherInput:
+      type: object
+      required:
+      - operationId
+      - quoteId
+      additionalProperties: false
+      properties:
+        operationId:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+        quoteId:
+          type: string
+          format: uuid
+    MerchantHoldSettlementInput:
+      type: object
+      required:
+      - operationId
+      - quoteId
+      additionalProperties: false
+      properties:
+        operationId:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+        quoteId:
+          type: string
+          format: uuid
+    MerchantRequestRefundInput:
+      type: object
+      required:
+      - operationId
+      - orderId
+      - amount
+      - currency
+      additionalProperties: false
+      properties:
+        operationId:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+        orderId:
+          type: string
+          format: uuid
+        amount:
+          $ref: '#/components/schemas/Amount'
+        currency:
+          $ref: '#/components/schemas/Currency'
+    MerchantCancelSettlementInput:
+      type: object
+      required:
+      - operationId
+      - settlementId
+      additionalProperties: false
+      properties:
+        operationId:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+        settlementId:
+          type: string
+          format: uuid
+    MerchantPostSyntheticFundingInput:
+      type: object
+      required:
+      - operationId
+      - evidence
+      - amount
+      - currency
+      additionalProperties: false
+      properties:
+        operationId:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+        evidence:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+        amount:
+          $ref: '#/components/schemas/Amount'
+        currency:
+          $ref: '#/components/schemas/Currency'
+    MerchantApproveTurnoverInput:
+      type: object
+      required:
+      - operationId
+      - orderId
+      - evidence
+      additionalProperties: false
+      properties:
+        operationId:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+        orderId:
+          type: string
+          format: uuid
+        evidence:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+    MerchantBatchInput:
+      type: object
+      required:
+      - operationId
+      - items
+      additionalProperties: false
+      properties:
+        operationId:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,100}$
+        items:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            oneOf:
+            - type: object
+              required:
+              - route
+              - idempotencyKey
+              - input
+              additionalProperties: false
+              properties:
+                route:
+                  const: redemptions
+                idempotencyKey:
+                  type: string
+                  pattern: ^[A-Za-z0-9._-]{1,100}$
+                input:
+                  $ref: '#/components/schemas/MerchantRedeemOrderInput'
+            - type: object
+              required:
+              - route
+              - idempotencyKey
+              - input
+              additionalProperties: false
+              properties:
+                route:
+                  const: vouchers
+                idempotencyKey:
+                  type: string
+                  pattern: ^[A-Za-z0-9._-]{1,100}$
+                input:
+                  $ref: '#/components/schemas/MerchantIssueTreasuryVoucherInput'
+            - type: object
+              required:
+              - route
+              - idempotencyKey
+              - input
+              additionalProperties: false
+              properties:
+                route:
+                  const: withdrawals
+                idempotencyKey:
+                  type: string
+                  pattern: ^[A-Za-z0-9._-]{1,100}$
+                input:
+                  $ref: '#/components/schemas/MerchantHoldSettlementInput'
+            - type: object
+              required:
+              - route
+              - idempotencyKey
+              - input
+              additionalProperties: false
+              properties:
+                route:
+                  const: refunds
+                idempotencyKey:
+                  type: string
+                  pattern: ^[A-Za-z0-9._-]{1,100}$
+                input:
+                  $ref: '#/components/schemas/MerchantRequestRefundInput'
     Amount:
       type: string
       pattern: '^[0-9]{1,13}(\.[0-9]{1,6})?$'
@@ -657,6 +2783,10 @@ components:
               enabled: { type: boolean }
               sandboxPriceUsd: { $ref: '#/components/schemas/Amount' }
   securitySchemes:
+    merchantBearer:
+      type: http
+      scheme: bearer
+      description: Scoped Sandbox service secret for server-to-server use.
     session:
       type: apiKey
       in: cookie
