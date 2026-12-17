@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/arashdm2020/FWD/backend/internal/finance"
+	"github.com/arashdm2020/FWD/backend/internal/identity"
 	"github.com/arashdm2020/FWD/backend/internal/server"
 	"github.com/arashdm2020/FWD/db/migrations"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -47,12 +49,25 @@ func run() error {
 	if len(os.Args) != 1 {
 		return errors.New("unsupported command")
 	}
+	keyPath := os.Getenv("FWD_VOUCHER_KEY_FILE")
+	if keyPath == "" {
+		keyPath = ".fwd/sandbox.key"
+	}
+	keys, err := finance.LoadSandboxVoucherKeys(keyPath)
+	if err != nil {
+		return errors.New("could not initialize Sandbox voucher keys")
+	}
+	vouchers := finance.VoucherStore{Store: finance.Store{DB: db, Scope: identity.Scope{Environment: config.Environment, Brand: "fwd"}}, Keys: keys}
+	workerDone := make(chan struct{})
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	go func() { defer close(workerDone); runVoucherSchedule(workerCtx, vouchers) }()
+	defer func() { stopWorker(); <-workerDone }()
 	listener, err := net.Listen("tcp", config.Addr)
 	if err != nil {
 		return errors.New("cannot open API listener")
 	}
 	api := &http.Server{
-		Handler:           server.Handler(config, db),
+		Handler:           server.Handler(config, db, vouchers),
 		ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second,
 		WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10,
 	}
@@ -68,5 +83,23 @@ func run() error {
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		return api.Shutdown(shutdown)
+	}
+}
+
+func runVoucherSchedule(ctx context.Context, store finance.VoucherStore) {
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		runCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		err := store.RunDue(runCtx)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("Sandbox voucher schedule did not complete")
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
 }

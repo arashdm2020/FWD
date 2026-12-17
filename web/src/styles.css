@@ -105,3 +105,5 @@ nav a[aria-current="page"] { color: var(--lime); background: var(--card); }
 .party { display: grid; gap: .1rem; overflow-wrap: anywhere; }
 .party .numeric { justify-self: start; }
 .action-link { display: inline-flex; align-items: center; min-block-size: 44px; text-decoration: none; }
+.voucher-secret { overflow-wrap: anywhere; padding-block: .45rem; }
+.quick-actions [aria-pressed="true"] { border-color: var(--lime); color: var(--lime); }

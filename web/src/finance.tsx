@@ -24,7 +24,7 @@ type Remote<T> =
   | { kind: 'error'; status?: number }
   | { kind: 'ready'; data: T }
 
-function useRemote<T>(path: string) {
+export function useRemote<T>(path: string) {
   const [loaded, setLoaded] = useState<{ path: string; result: Remote<T> }>()
   const [retry, setRetry] = useState(0)
   useEffect(() => {
@@ -41,7 +41,7 @@ function useRemote<T>(path: string) {
   return { result, retry: () => { setLoaded(undefined); setRetry((value) => value + 1) } }
 }
 
-function RemoteContent<T>({ remote, children }: { remote: ReturnType<typeof useRemote<T>>; children: (data: T) => ReactNode }) {
+export function RemoteContent<T>({ remote, children }: { remote: ReturnType<typeof useRemote<T>>; children: (data: T) => ReactNode }) {
   const { t } = useTranslation()
   if (remote.result.kind === 'loading') return <p role="status">{t('loading')}</p>
   if (remote.result.kind === 'error') {

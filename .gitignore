@@ -8,3 +8,5 @@ coverage/
 pgdata/
 FWD-Master-Spec*
 FWD-Phase-*-Codex.md
+
+.fwd/

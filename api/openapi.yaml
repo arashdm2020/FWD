@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: FWD Sandbox API
-  version: 0.2.0
+  version: 0.3.0
 servers:
   - url: http://localhost:8080
 paths:
@@ -263,6 +263,208 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
+  /v1/vouchers:
+    get:
+      operationId: ownedVouchers
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Array of masked, owner-scoped voucher records.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Voucher' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/vouchers/inbox:
+    get:
+      operationId: voucherInbox
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Incoming and outgoing voucher offers and claims.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/VoucherInbox' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/vouchers/notices:
+    get:
+      operationId: voucherNotices
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Scheduled notices delivered to the Sandbox inbox.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/VoucherNotice' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/vouchers/history:
+    get:
+      operationId: voucherHistory
+      security: [{ session: [] }]
+      parameters:
+        - in: query
+          name: reference
+          schema: { $ref: '#/components/schemas/Reference' }
+      responses:
+        '200':
+          description: Masked lifecycle history or receipt for an authorized reference.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/VoucherHistory' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/vip:
+    get:
+      operationId: vipStatus
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Effective tier, independently expiring grants and Sandbox plan availability.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VipStatus' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/vouchers/preview:
+    post:
+      operationId: previewVoucherTransfer
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VoucherPreviewInput' }
+      responses:
+        '200':
+          description: Bound transfer terms. Only the recorded owner may authorize a Claim.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoucherPreview' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/vouchers/command:
+    post:
+      operationId: voucherCommand
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, pattern: '^[a-zA-Z0-9._-]{1,100}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VoucherCommand' }
+      responses:
+        '200':
+          description: Committed action result. Replaying the same key and command returns this result.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoucherResult' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/vouchers/reveal:
+    post:
+      operationId: revealVoucher
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VoucherID' }
+      responses:
+        '200':
+          description: Owner-only raw code after step-up. Never cache or log the response.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevealedCode' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/vouchers/step-up:
+    post:
+      operationId: voucherStepUp
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StepUp' }
+      responses:
+        '204':
+          description: Sandbox session step-up expires within two minutes.
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/sandbox/sign-in/recipient:
+    post:
+      operationId: sandboxRecipientSignIn
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '204':
+          description: Predefined Sandbox recipient session.
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
 components:
   schemas:
     Amount:
@@ -302,6 +504,158 @@ components:
             reference: { $ref: '#/components/schemas/Reference' }
             sender: { $ref: '#/components/schemas/Party' }
             occurredAt: { type: string, format: date-time }
+    VoucherID:
+      type: object
+      required: [voucherId]
+      properties:
+        voucherId: { type: string, format: uuid }
+    StepUp:
+      type: object
+      required: [confirmed]
+      properties:
+        confirmed: { const: true }
+    RevealedCode:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
+    Voucher:
+      type: object
+      required: [id, root, amount, currency, kind, state, masked, expiresAt, depth, transfers, version, locked, restricted, offered, refundPending]
+      properties:
+        id: { type: string, format: uuid }
+        root: { type: string, format: uuid }
+        parent: { type: string, format: uuid }
+        amount: { $ref: '#/components/schemas/Amount' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        kind: { enum: [standard, vip] }
+        state: { enum: [active, split, transferred, redeemed, cancelled, expired, unclaimed, refunded] }
+        masked: { type: string }
+        expiresAt: { type: string, format: date-time }
+        depth: { type: integer, minimum: 0, maximum: 10 }
+        transfers: { type: integer, minimum: 0 }
+        version: { type: integer, minimum: 1 }
+        locked: { type: boolean }
+        restricted: { type: boolean }
+        offered: { type: boolean }
+        refundPending: { type: boolean }
+    VoucherCommand:
+      type: object
+      required: [action]
+      additionalProperties: false
+      description: Issue requires amount, currency and kind. Split takes voucherId and weights. Claim takes code in the body. Preview confirmation and inbox actions use relatedId. Other actions use voucherId.
+      properties:
+        action: { enum: [issue, split, send, offer, accept, decline, cancel_offer, claim, decline_claim, redeem, cancel, freeze, unfreeze, refund] }
+        voucherId: { type: string, format: uuid }
+        relatedId: { type: string, format: uuid }
+        currency: { $ref: '#/components/schemas/Currency' }
+        amount: { $ref: '#/components/schemas/Amount' }
+        kind: { enum: [standard, vip] }
+        days: { type: integer, minimum: 1, maximum: 184 }
+        weights:
+          type: array
+          minItems: 2
+          maxItems: 10
+          items: { type: integer, minimum: 1, maximum: 1000000 }
+        code: { type: string, writeOnly: true }
+    VoucherResult:
+      type: object
+      required: [reference, voucherId, status]
+      properties:
+        reference: { $ref: '#/components/schemas/Reference' }
+        voucherId: { type: string, format: uuid }
+        relatedId: { type: string, format: uuid }
+        status: { type: string }
+        fee: { $ref: '#/components/schemas/Amount' }
+        savings: { $ref: '#/components/schemas/Amount' }
+        net: { $ref: '#/components/schemas/Amount' }
+        source: { enum: [code, wallet] }
+        children:
+          type: array
+          items: { type: string, format: uuid }
+    VoucherHistory:
+      allOf:
+        - $ref: '#/components/schemas/VoucherResult'
+        - type: object
+          required: [action, at]
+          properties:
+            action: { type: string }
+            at: { type: string, format: date-time }
+    VoucherPreviewInput:
+      allOf:
+        - $ref: '#/components/schemas/VoucherID'
+        - type: object
+          description: Supply a recipient username/UUID or a pending claimId.
+          properties:
+            recipient: { type: string }
+            claimId: { type: string, format: uuid }
+            source: { enum: [code, wallet], default: code }
+    VoucherPreview:
+      type: object
+      required: [id, voucherId, recipient, currency, value, fee, savings, walletDebit, net, source, tier, first, policyVersion, voucherVersion, voucherExpiry, expiresAt, walletAvailable]
+      properties:
+        id: { type: string, format: uuid }
+        voucherId: { type: string, format: uuid }
+        claimId: { type: string, format: uuid }
+        recipient: { $ref: '#/components/schemas/Party' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        value: { $ref: '#/components/schemas/Amount' }
+        fee: { $ref: '#/components/schemas/Amount' }
+        savings: { $ref: '#/components/schemas/Amount' }
+        walletDebit: { $ref: '#/components/schemas/Amount' }
+        net: { $ref: '#/components/schemas/Amount' }
+        source: { enum: [code, wallet] }
+        tier: { enum: [standard, vip] }
+        first: { type: boolean }
+        policyVersion: { type: integer }
+        voucherVersion: { type: integer }
+        voucherExpiry: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        walletAvailable: { type: boolean }
+    VoucherInbox:
+      type: object
+      required: [id, category, status, direction]
+      properties:
+        id: { type: string, format: uuid }
+        voucherId: { type: string, format: uuid }
+        category: { enum: [offer, claim] }
+        status: { type: string }
+        direction: { enum: [incoming, outgoing] }
+        party: { $ref: '#/components/schemas/Party' }
+        deadline: { type: string, format: date-time }
+        net: { $ref: '#/components/schemas/Amount' }
+        currency: { $ref: '#/components/schemas/Currency' }
+    VoucherNotice:
+      type: object
+      required: [voucherId, kind, dueAt]
+      properties:
+        voucherId: { type: string, format: uuid }
+        kind: { enum: [expires_72h, expires_24h, expired, refund_48h, refund_6h] }
+        dueAt: { type: string, format: date-time }
+    VipStatus:
+      type: object
+      required: [tier, grants, plans]
+      properties:
+        tier: { enum: [standard, vip] }
+        grants:
+          type: array
+          items:
+            type: object
+            required: [source, startsAt, endsAt]
+            properties:
+              source: { enum: [fixture, admin, turnover, purchase] }
+              startsAt: { type: string, format: date-time }
+              endsAt: { type: string, format: date-time }
+              revokedAt: { type: string, format: date-time }
+        plans:
+          type: array
+          items:
+            type: object
+            required: [months, enabled]
+            properties:
+              months: { enum: [3, 6, 12] }
+              enabled: { type: boolean }
+              sandboxPriceUsd: { $ref: '#/components/schemas/Amount' }
   securitySchemes:
     session:
       type: apiKey

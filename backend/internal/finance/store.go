@@ -166,7 +166,7 @@ func (s Store) Preview(ctx context.Context, actor, recipientID, currency, value 
 		return Quote{}, err
 	}
 	var tier string
-	err = tx.QueryRow(ctx, `SELECT tier FROM wallets WHERE (environment,brand_id,user_id)=($1,$2,$3) AND enabled`,
+	err = tx.QueryRow(ctx, `SELECT fwd_tier(environment,brand_id,user_id,clock_timestamp()) FROM wallets WHERE (environment,brand_id,user_id)=($1,$2,$3) AND enabled`,
 		s.Environment, s.Brand, actor).Scan(&tier)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Quote{}, ErrMissing
@@ -275,7 +275,7 @@ func (s Store) confirmNew(ctx context.Context, tx pgx.Tx, actor, preview string)
 		return Receipt{}, "", err
 	}
 	var lockedTier string
-	err = tx.QueryRow(ctx, `SELECT sender.tier FROM wallets sender JOIN wallets recipient USING (environment,brand_id)
+	err = tx.QueryRow(ctx, `SELECT fwd_tier(sender.environment,sender.brand_id,sender.user_id,clock_timestamp()) FROM wallets sender JOIN wallets recipient USING (environment,brand_id)
         WHERE (sender.environment,sender.brand_id,sender.user_id,recipient.user_id)=($1,$2,$3,$4)
         AND sender.enabled AND recipient.enabled FOR SHARE OF sender,recipient`,
 		s.Environment, s.Brand, actor, recipient).Scan(&lockedTier)
@@ -295,7 +295,8 @@ func (s Store) confirmNew(ctx context.Context, tx pgx.Tx, actor, preview string)
 		return Receipt{}, "", err
 	}
 	var valid bool
-	if err = tx.QueryRow(ctx, `SELECT clock_timestamp() < $1::timestamptz`, expires).Scan(&valid); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT clock_timestamp() < $1::timestamptz
+        AND fwd_tier($2,$3,$4,clock_timestamp())=$5`, expires, s.Environment, s.Brand, actor, tier).Scan(&valid); err != nil {
 		return Receipt{}, "", err
 	}
 	if !valid {
