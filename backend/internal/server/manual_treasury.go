@@ -1,0 +1,45 @@
+package server
+
+import (
+	"net/http"
+
+	"github.com/arashdm2020/FWD/backend/internal/finance"
+)
+
+func (api API) manualTreasuryRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/treasury/reconciliation", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		out, err := api.vouchers.ManualRialPosition(r.Context(), actor)
+		voucherResponse(w, out, err)
+	}))
+	for _, route := range []string{"deposits", "operations"} {
+		mux.HandleFunc("GET /v1/treasury/"+route, api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+			out, err := api.vouchers.ManualDeposits(r.Context(), actor, route == "operations")
+			if out == nil {
+				out = []finance.ManualDeposit{}
+			}
+			voucherResponse(w, out, err)
+		}))
+	}
+	mux.HandleFunc("POST /v1/treasury/deposits", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		var input struct {
+			Rial string `json:"rial"`
+		}
+		if !decodeFinancial(w, r, &input) {
+			return
+		}
+		out, err := api.vouchers.CreateManualDeposit(r.Context(), actor, r.Header.Get("Idempotency-Key"), input.Rial)
+		voucherResponse(w, out, err)
+	}))
+	mux.HandleFunc("POST /v1/treasury/operations", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		var input struct {
+			ID     string `json:"id"`
+			Action string `json:"action"`
+			Reason string `json:"reason"`
+		}
+		if !decodeFinancial(w, r, &input) {
+			return
+		}
+		out, err := api.vouchers.DecideManualDeposit(r.Context(), actor, input.ID, input.Action, input.Reason)
+		voucherResponse(w, out, err)
+	}))
+}

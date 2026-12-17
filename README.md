@@ -88,3 +88,17 @@ Policy v1 deducts the 3.7% treasury issuance or exit fee from the quoted gross. 
 Each service sends events only to its controlled local inbox. HMAC-SHA256 covers `UnixSeconds.eventUUID.rawBody` with a versioned service/destination key. The receiver validates scope, version and five-minute clock skew and deduplicates by consumer and event. A replay retries delivery with a fresh signature and the original event ID. An expired worker lease is recoverable. Review attempts in **Webhook history**.
 
 Migrations 007 and 008 add service and checkout tables, role fixtures, and zero-balance treasury accounts. They preserve prior wallets and voucher liabilities. No external settlement adapter, live webhook endpoint, payment provider or funded VIP purchase is enabled.
+
+## Phase 5 work in progress
+
+The Sandbox manual rial deposit slice accepts a canonical IRR integer and uses
+a fixed synthetic quote of IRR 800,000 per USD. Open **Manual deposit** as a
+customer. In **Deposit review**, the demo merchant can simulate bank evidence
+and the separate demo reviewer can approve or reject it. Approval posts
+a USD wallet credit exactly once. The reconciliation API reports observed and
+allocated rial and a fixed IRR 1,000,000 stress scenario.
+
+Still open: route eligibility and verification, crypto and processor assets,
+native inventory and gas, withdrawals and settlement dispatch/recovery, versioned
+operator policies, scheduled reconciliation, integrated acceptance and restore
+drills. This branch is a partial Sandbox implementation.

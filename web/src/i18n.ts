@@ -187,6 +187,19 @@ export const en = {
   merchantDenied: "You do not have permission for this service or action.",
   merchantRefundLimit: "The request exceeds the remaining refundable amount or the partial refund policy.",
   merchantBlocked: "A pending refund blocks new outflows in this currency.",
+  manualDeposit: "Manual deposit",
+  manualReview: "Deposit review",
+  manualSandbox: "Synthetic bank evidence only.",
+  manualReason: "Decision note",
+  manualRial: "Amount in rial (IRR)",
+  manual_awaiting_evidence: "Awaiting bank evidence",
+  manual_review: "Ready for review",
+  manual_credited: "Credited",
+  manual_rejected: "Rejected",
+  manual_expired: "Expired",
+  manual_observe: "Simulate bank receipt",
+  manual_approve: "Approve credit",
+  manual_reject: "Reject",
 }
 
 const fa: Record<keyof typeof en, string> = {
@@ -375,6 +388,19 @@ const fa: Record<keyof typeof en, string> = {
   merchantDenied: "برای این سرویس یا عملیات دسترسی ندارید.",
   merchantRefundLimit: "مبلغ از ماندهٔ قابل بازپرداخت بیشتر است یا با سیاست بازپرداخت جزئی سازگار نیست.",
   merchantBlocked: "بازپرداخت معوق مانع خروج وجه جدید در این ارز است.",
+  manualDeposit: "واریز دستی",
+  manualReview: "بررسی واریز",
+  manualSandbox: "فقط شواهد بانکی آزمایشی.",
+  manualReason: "یادداشت تصمیم",
+  manualRial: "مبلغ به ریال (IRR)",
+  manual_awaiting_evidence: "در انتظار شواهد بانکی",
+  manual_review: "آمادهٔ بررسی",
+  manual_credited: "اعتبار ثبت شد",
+  manual_rejected: "رد شد",
+  manual_expired: "منقضی",
+  manual_observe: "شبیه‌سازی رسید بانکی",
+  manual_approve: "تأیید اعتبار",
+  manual_reject: "رد",
 }
 
 export type Locale = 'en' | 'fa'

@@ -57,6 +57,7 @@ func Handler(config Config, db *pgxpool.Pool, vouchers finance.VoucherStore) htt
 	api.financialRoutes(mux)
 	api.voucherRoutes(mux)
 	api.merchantRoutes(mux)
+	api.manualTreasuryRoutes(mux)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var id [16]byte
