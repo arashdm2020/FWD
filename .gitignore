@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+*.log
+coverage/
+pgdata/
+FWD-Master-Spec*
+FWD-Phase-*-Codex.md

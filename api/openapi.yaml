@@ -1,0 +1,138 @@
+openapi: 3.1.0
+info:
+  title: FWD Phase 1 API
+  version: 0.1.0
+servers:
+  - url: http://localhost:8080
+paths:
+  /healthz:
+    get:
+      operationId: health
+      responses:
+        '200':
+          description: Process is live.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: ok }
+  /readyz:
+    get:
+      operationId: readiness
+      responses:
+        '200':
+          description: Database and migrations are ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { const: ready }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/meta:
+    get:
+      operationId: metadata
+      responses:
+        '200':
+          description: Public Sandbox capabilities.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [environment, brand, fixtureAuth]
+                properties:
+                  environment: { const: sandbox }
+                  brand: { const: fwd }
+                  fixtureAuth: { type: boolean }
+  /v1/me:
+    get:
+      operationId: profile
+      security:
+        - session: []
+      responses:
+        '200':
+          description: Authenticated profile.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, username, displayName, locale]
+                properties:
+                  id: { type: string, format: uuid }
+                  username: { type: string }
+                  displayName: { type: string }
+                  locale: { enum: [en, fa] }
+        '401': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/sandbox/sign-in/web:
+    post:
+      operationId: sandboxWebSignIn
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '204': { $ref: '#/components/responses/SessionStarted' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/sandbox/sign-in/telegram:
+    post:
+      operationId: sandboxTelegramSignIn
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '204': { $ref: '#/components/responses/SessionStarted' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v1/session/logout:
+    post:
+      operationId: logout
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '204':
+          description: Any presented session was revoked and the cookie cleared.
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: fwd_session
+  parameters:
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      description: Must exactly match the configured local origin for state-changing requests.
+      schema: { type: string }
+  responses:
+    SessionStarted:
+      description: Synthetic account session started for 20 minutes.
+      headers:
+        Set-Cookie:
+          schema: { type: string }
+    Error:
+      description: Request rejected. A nonmatching explicit Origin returns 403 on any endpoint.
+      headers:
+        X-Request-ID:
+          schema: { type: string }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, requestId]
+                properties:
+                  code: { type: string }
+                  requestId: { type: string }
