@@ -2444,6 +2444,115 @@ paths:
                     type: string
         default:
           $ref: '#/components/responses/Error'
+  /v1/treasury/crypto/recovery-funds:
+    post:
+      operationId: fundSandboxCryptoRecovery
+      description: Buyer consents to reserve the exact shortfall from their USD wallet.
+      security:
+      - session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - txid
+              - eventIndex
+              - amount
+              properties:
+                txid:
+                  type: string
+                  pattern: ^[0-9a-fA-F]{64}$
+                eventIndex:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+                amount:
+                  type: string
+      responses:
+        '204':
+          description: Sandbox result
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/treasury/crypto/evidence/reinclusion:
+    post:
+      operationId: observeSandboxCryptoReinclusion
+      description: Evidence role records a finalized synthetic reinclusion of an orphaned
+        TRON event.
+      security:
+      - session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - txid
+              - eventIndex
+              - blockReference
+              properties:
+                txid:
+                  type: string
+                  pattern: ^[0-9a-fA-F]{64}$
+                eventIndex:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+                blockReference:
+                  type: string
+                  pattern: ^SIM-[a-zA-Z0-9._-]+$
+      responses:
+        '204':
+          description: Sandbox result
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/treasury/crypto/evidence/reinstatement:
+    post:
+      operationId: reviewSandboxCryptoReinclusion
+      description: Independent reviewer approves reinclusion. A corrective journal reference
+        is returned when a reversal is compensated.
+      security:
+      - session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - txid
+              - eventIndex
+              properties:
+                txid:
+                  type: string
+                  pattern: ^[0-9a-fA-F]{64}$
+                eventIndex:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+      responses:
+        '200':
+          description: Sandbox result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - reference
+                properties:
+                  reference:
+                    type: string
+                    nullable: true
+        default:
+          $ref: '#/components/responses/Error'
   /v1/treasury/payouts:
     get:
       operationId: sandboxPayoutHistory
@@ -2636,6 +2745,11 @@ components:
       - id
       - state
       properties:
+        recoveryEventIndex:
+          type: integer
+          minimum: 0
+        recoveryShortfall:
+          type: string
         attempt:
           type: integer
           minimum: 0

@@ -97,4 +97,41 @@ func (api API) sandboxCryptoRoutes(mux *http.ServeMux) {
 		voucherResponse(w, map[string]string{"reference": reference}, err)
 	}))
 
+	mux.HandleFunc("POST "+base+"/evidence/reinclusion", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		var in struct {
+			finance.SandboxCryptoEventKey
+			BlockReference string `json:"blockReference"`
+		}
+		if !decodeFinancial(w, r, &in) {
+			return
+		}
+		if err := api.vouchers.ObserveCryptoReinclusion(r.Context(), actor, in.SandboxCryptoEventKey, in.BlockReference); err != nil {
+			voucherResponse(w, nil, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	mux.HandleFunc("POST "+base+"/evidence/reinstatement", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		var key finance.SandboxCryptoEventKey
+		if !decodeFinancial(w, r, &key) {
+			return
+		}
+		reference, err := api.vouchers.ReviewCryptoReinclusion(r.Context(), actor, key)
+		voucherResponse(w, map[string]*string{"reference": reference}, err)
+	}))
+	mux.HandleFunc("POST "+base+"/recovery-funds", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		var in struct {
+			finance.SandboxCryptoEventKey
+			Amount string `json:"amount"`
+		}
+		if !decodeFinancial(w, r, &in) {
+			return
+		}
+		if err := api.vouchers.FundCryptoRecovery(r.Context(), actor, in.SandboxCryptoEventKey, in.Amount); err != nil {
+			voucherResponse(w, nil, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
 }

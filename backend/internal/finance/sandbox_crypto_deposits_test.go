@@ -242,6 +242,188 @@ func TestSandboxCryptoDeposits(t *testing.T) {
 	check(t, *pre.Reason, "orphaned_receipt")
 	check(t, pre.Reference == nil, true)
 
+	// A competing hold leaves only USD 5 of the USD 12 exposure available.
+	recipientWallet, err := s.Wallet(ctx, recipientID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	available, err := parseAmount(recipientWallet[0].Available)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := s.begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	competing, err := s.reserveInTx(ctx, tx, recipientID, "USD", available-5*units, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	partial := SandboxCryptoEventKey{TXID: txid, Index: 1}
+	if err = s.OrphanCryptoEvent(ctx, testManager, partial); err != nil {
+		t.Fatal(err)
+	}
+	disputed, err = s.ReviewCryptoOrder(ctx, testReviewer, orders[1].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, *disputed.RecoveryShortfall, "7.000000")
+	if _, err = s.ReverseOrphanedCryptoCredit(ctx, testReviewer, partial); !errors.Is(err, ErrFunds) {
+		t.Fatal(err)
+	}
+	if err = s.FundCryptoRecovery(ctx, senderID, partial, "7"); !errors.Is(err, ErrMissing) {
+		t.Fatal(err)
+	}
+	if err = s.FundCryptoRecovery(ctx, recipientID, partial, "7"); !errors.Is(err, ErrFunds) {
+		t.Fatal(err)
+	}
+	if _, err = s.resolveHold(ctx, recipientID, competing, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.FundCryptoRecovery(ctx, recipientID, partial, "6"); !errors.Is(err, ErrConflict) {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err = s.FundCryptoRecovery(ctx, recipientID, partial, "7"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = s.ReverseOrphanedCryptoCredit(ctx, testReviewer, partial); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reinstatement after reversal compensates that reversal once.
+	for range 2 {
+		if err = s.ObserveCryptoReinclusion(ctx, testManager, partial, "SIM-REINCLUDED-1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refs = [2]string{}
+	for i := range refs {
+		wg.Go(func() {
+			ref, err := s.ReviewCryptoReinclusion(ctx, testReviewer, partial)
+			reversalErrors[i] = err
+			if ref != nil {
+				refs[i] = *ref
+			}
+		})
+	}
+	wg.Wait()
+	for _, err := range reversalErrors {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(t, refs[0], refs[1])
+	check(t, refs[0] != "", true)
+	restored, err := s.ReviewCryptoOrder(ctx, testReviewer, orders[1].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, restored.State, "credited")
+	check(t, *restored.Reference, refs[0])
+	recipientWallet, err = s.Wallet(ctx, recipientID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, recipientWallet[0].Available, decimal(available))
+
+	// Re-inclusion before reversal releases the receipt hold without posting a second credit.
+	beforeReversal := SandboxCryptoEventKey{TXID: winningTXID}
+	if err = s.OrphanCryptoEvent(ctx, testManager, beforeReversal); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ObserveCryptoReinclusion(ctx, testManager, beforeReversal, "SIM-REINCLUDED-2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.ReverseOrphanedCryptoCredit(ctx, testReviewer, beforeReversal); !errors.Is(err, ErrConflict) {
+		t.Fatal(err)
+	}
+	ref, err := s.ReviewCryptoReinclusion(ctx, testReviewer, beforeReversal)
+	if err != nil || ref != nil {
+		t.Fatalf("expected release without posting, got %v %v", ref, err)
+	}
+
+	// A pre-credit claim may be corrected to the same TXID after the reinstatement is reviewed.
+	preKey := SandboxCryptoEventKey{TXID: preTXID}
+	if err = s.ObserveCryptoReinclusion(ctx, testManager, preKey, "SIM-REINCLUDED-3"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.ReviewCryptoReinclusion(ctx, testReviewer, preKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.CorrectCryptoClaim(ctx, senderID, pre.ID, preTXID, 1); err != nil {
+		t.Fatal(err)
+	}
+	pre, err = s.ReviewCryptoAttempt(ctx, testReviewer, pre.ID, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, pre.State, "credited")
+
+	// Capture a separate spend so the reorganization cannot recover funds
+	// already removed from the wallet.
+	spentOrder, err := s.CreateCryptoOrder(ctx, senderID, "spent-reorg", "12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spentKey := SandboxCryptoEventKey{TXID: strings.Repeat("4", 64)}
+	if _, err = s.ClaimCryptoOrder(ctx, senderID, spentOrder.ID, spentKey.TXID); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ObserveCryptoEvent(ctx, testManager, SandboxChainEvent{TXID: spentKey.TXID, Contract: spentOrder.Contract, Beneficiary: spentOrder.Destination, Amount: "12", Executed: true, Finalized: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.ReviewCryptoOrder(ctx, testReviewer, spentOrder.ID); err != nil {
+		t.Fatal(err)
+	}
+	wallet, err = s.Wallet(ctx, senderID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spendable, err := parseAmount(wallet[0].Available)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err = s.begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spend, err := s.reserveInTx(ctx, tx, senderID, "USD", spendable-3*units, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var funding string
+	err = tx.QueryRow(ctx, `SELECT id::text FROM ledger_accounts WHERE (environment,brand_id,purpose,currency)=($1,$2,'funding','USD')`, s.Environment, s.Brand).Scan(&funding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.resolveHoldInTx(ctx, tx, senderID, spend, funding); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.OrphanCryptoEvent(ctx, testManager, spentKey); err != nil {
+		t.Fatal(err)
+	}
+	disputed, err = s.ReviewCryptoOrder(ctx, testReviewer, spentOrder.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, *disputed.RecoveryShortfall, "9.000000")
+	if _, err = s.ReverseOrphanedCryptoCredit(ctx, testReviewer, spentKey); !errors.Is(err, ErrFunds) {
+		t.Fatal(err)
+	}
+	wallet, err = s.Wallet(ctx, senderID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, wallet[0].Available, "0.000000")
+
 	now := s.now()
 	s.Clock = func() time.Time { return now }
 	for _, scenario := range []struct {
