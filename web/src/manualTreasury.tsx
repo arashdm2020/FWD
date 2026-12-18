@@ -51,7 +51,6 @@ export function ManualTreasury({ operator = false }: { operator?: boolean }) {
   }
   return <section className="panel"><h1>{t(operator ? 'manualReview' : 'manualDeposit')}</h1>
     <p>{t('manualSandbox')}</p>
-    {operator && <ManualProviderStatus />}
     {error && <p role="alert">{t('error')}</p>}
     {operator ? <label>{t('manualReason')}<input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></label> :
       <form className="finance-form" onSubmit={(e) => {
@@ -82,11 +81,4 @@ export function ManualTreasury({ operator = false }: { operator?: boolean }) {
       </div>}
     </li>)}</ul>}</RemoteContent>
   </section>
-}
-
-function ManualProviderStatus() {
-  const { t } = useTranslation()
-  const providers = useRemote<{ reservedProvider: string }>('treasury/operations/deposit-providers')
-  return <RemoteContent remote={providers}>{(settings) => settings.reservedProvider === 'pending_approval_disabled' &&
-    <p>{t('manualProviderPending')}</p>}</RemoteContent>
 }

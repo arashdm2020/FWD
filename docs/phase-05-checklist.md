@@ -59,7 +59,7 @@ Prior Section 44 and backup restore evidence was verified on `3e024098bf99399ca6
 
 ### Iranian receipts scope
 
-Phonatic automated verification and the Iranian gateway — Deferred by owner — pending provider approval. Operator deposit settings expose a reserved provider slot as pending approval and disabled. Provider identifiers and integration contracts are pending official documentation. Visa and Mastercard remain deferred by owner.
+Iranian gateway automation, Visa and Mastercard remain deferred by owner. Manual card-to-card is the active Iranian receipts path.
 
 The active Sandbox acceptance path is manual card-to-card. Configure the synthetic destination with `FWD_SANDBOX_MANUAL_DEPOSIT_CARD`. Each order snapshots the destination card, IRR amount, quote and policy version. The buyer uploads a PNG or JPEG receipt with its bank transaction reference. A treasury evidence operator enters the independently observed reference, amount and destination card from the statement, with a reason. The reference is the canonical bank transaction identity and is unique across manual allocations within the brand. An independent reviewer records the decision. A credited order returns its journal reference in history. Existing fixture-only deposits keep their historical rules for Section 44.
 
@@ -83,7 +83,7 @@ Owner wiring remains open. A live TRON node adapter requires an owner-provided e
 | Native TRX, shared fee inventory, scoped payout queue, and native inventory reconciliation | Implemented. Compile, migrations, tests, build and browser acceptance are pending VPS. |
 | Additional wallet and asset networks, complete corrective discrepancy workflow, and full operator-role and Telegram acceptance | Open. The existing simulated Telegram shares the customer journey; verify it on the VPS. |
 | Owner RPC and owner rates | Owner dependencies. Supply RPC URL, chain identity, TAPOS, receipt and fee contracts, and secure auth reference. Supply rate URL, quote contract, asset units, expiry and auth reference. Sandbox owner mode fails closed when the URLs are missing or the live adapters are unavailable. |
-| Iranian receipts | Manual card-to-card remains active. Automatic Phonatic and the Iranian gateway remain deferred pending provider approval. Visa and Mastercard remain deferred by owner. |
+| Iranian receipts | Manual card-to-card remains active. Iranian gateway automation, Visa and Mastercard remain deferred by owner. |
 
 Prior offline signing and direct-payout evidence applies to `b5cf816d1ae1b2a5ceab76bd2ed94152907c82c4`. Prior Section 44 and backup evidence remains associated with the SHA recorded above. This handoff did not execute builds, tests, browser checks, Section 44 or restore.
 

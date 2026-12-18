@@ -124,16 +124,6 @@ func (s VoucherStore) MatchManualCardReceipt(ctx context.Context, actor, id, ref
 	return tx.Commit(ctx)
 }
 
-// ManualDepositOperator authorizes access to operator-only deposit settings.
-func (s VoucherStore) ManualDepositOperator(ctx context.Context, actor string) error {
-	tx, err := s.begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	return s.manualDepositOperator(ctx, tx, actor)
-}
-
 func (s VoucherStore) manualDepositOperator(ctx context.Context, tx pgx.Tx, actor string) error {
 	err := s.treasuryRole(ctx, tx, actor, "reviewer")
 	if errors.Is(err, ErrRestricted) {

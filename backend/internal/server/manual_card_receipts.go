@@ -65,11 +65,4 @@ func (api API) manualCardReceiptRoutes(mux *http.ServeMux) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	mux.HandleFunc("GET /v1/treasury/operations/deposit-providers", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
-		if err := api.vouchers.ManualDepositOperator(r.Context(), actor); err != nil {
-			voucherResponse(w, nil, err)
-			return
-		}
-		voucherResponse(w, map[string]string{"reservedProvider": "pending_approval_disabled"}, nil)
-	}))
 }

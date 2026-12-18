@@ -2255,28 +2255,6 @@ paths:
                   type: string
                 reason:
                   type: string
-  /v1/treasury/operations/deposit-providers:
-    get:
-      operationId: manualDepositProviders
-      description: Reserved provider status. Scoped treasury operators only.
-      security:
-      - session: []
-      responses:
-        '200':
-          description: Reserved provider status. Scoped treasury operators only.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - reservedProvider
-                properties:
-                  reservedProvider:
-                    type: string
-                    enum:
-                    - pending_approval_disabled
-        default:
-          $ref: '#/components/responses/Error'
   /v1/treasury/reconciliation:
     get:
       operationId: manualRialPosition
