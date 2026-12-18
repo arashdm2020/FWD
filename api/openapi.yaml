@@ -2148,6 +2148,40 @@ paths:
           description: Scoped Sandbox result
         default:
           $ref: '#/components/responses/Error'
+    post:
+      operationId: runSandboxReconciliation
+      description: Persist an on-demand reconciliation report. Requires the Sandbox treasury reviewer role.
+      security:
+      - session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      responses:
+        '200':
+          description: Immutable report of current Sandbox discrepancies
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, checkedAt, findings]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  checkedAt:
+                    type: string
+                    format: date-time
+                  findings:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, reference]
+                      properties:
+                        kind:
+                          type: string
+                        reference:
+                          type: string
+        default:
+          $ref: '#/components/responses/Error'
   /v1/treasury/payouts/policy:
     get:
       operationId: sandboxPayoutPolicy

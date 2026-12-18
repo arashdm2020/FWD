@@ -110,6 +110,13 @@ func runVoucherSchedule(ctx context.Context, store finance.VoucherStore) {
 			slog.Warn("Sandbox webhook schedule did not complete")
 		}
 
+		runCtx, cancel = context.WithTimeout(ctx, 5*time.Second)
+		err = store.RunDueReconciliation(runCtx)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("Sandbox reconciliation schedule did not complete")
+		}
+
 		select {
 		case <-ctx.Done():
 			return

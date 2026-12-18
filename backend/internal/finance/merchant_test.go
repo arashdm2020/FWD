@@ -609,5 +609,12 @@ func TestSection44(t *testing.T) {
 	check(t, codes, int64(49200000))
 	check(t, fees, int64(1436880))
 	check(t, paidOut, int64(9825000))
+	var available, held int64
+	if err = db.QueryRow(ctx, `SELECT available,held FROM sandbox_payout_inventory
+ WHERE asset='SIM-USDT' AND network='TRON'`).Scan(&available, &held); err != nil {
+		t.Fatal(err)
+	}
+	check(t, held, int64(0))
+	check(t, available+held+paidOut, int64(100000000))
 	check(t, int64(39988120)+codes+fees+paidOut, int64(100450000))
 }

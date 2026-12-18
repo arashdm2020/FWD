@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/arashdm2020/FWD/backend/internal/identity"
 	"github.com/arashdm2020/FWD/db/migrations"
@@ -54,12 +56,21 @@ func TestManualRialDeposit(t *testing.T) {
 	if _, err = s.DecideManualDeposit(ctx, testManager, d.ID, "observe", "synthetic bank event"); err != nil {
 		t.Fatal(err)
 	}
-	for range 2 {
-		settled, err := s.DecideManualDeposit(ctx, testReviewer, d.ID, "approve", "matched evidence")
-		if err != nil {
-			t.Fatal(err)
+	var approvals [2]ManualDeposit
+	var approvalErrors [2]error
+	var receipts sync.WaitGroup
+	for i := range approvals {
+		receipts.Go(func() {
+			approvals[i], approvalErrors[i] = s.DecideManualDeposit(ctx, testReviewer, d.ID, "approve", "matched evidence")
+		})
+	}
+	receipts.Wait()
+	for i, settled := range approvals {
+		if approvalErrors[i] != nil {
+			t.Fatal(approvalErrors[i])
 		}
 		check(t, settled.State, "credited")
+		check(t, *settled.Reference, *approvals[0].Reference)
 	}
 	p, err := s.ManualRialPosition(ctx, testReviewer)
 	if err != nil {
@@ -73,6 +84,41 @@ func TestManualRialDeposit(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(t, wallet[0].Available, "350.000000")
+
+	var candidates [2]SandboxPayout
+	var reservations [2]SandboxPayout
+	var reservationErrors [2]error
+	var attempts sync.WaitGroup
+	for i, key := range []string{"race-payout-one", "race-payout-two"} {
+		candidates[i], err = s.PreviewPayout(ctx, senderID, key, "80", "SIM-RACE")
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, candidate := range candidates {
+		attempts.Go(func() {
+			reservations[i], reservationErrors[i] = s.ProgressPayout(ctx, senderID, candidate.ID, "reserve")
+		})
+	}
+	attempts.Wait()
+	states := map[string]int{}
+	for i, result := range reservations {
+		if reservationErrors[i] != nil {
+			t.Fatal(reservationErrors[i])
+		}
+		states[result.State]++
+		var hasHold bool
+		err = db.QueryRow(ctx, "SELECT hold_id IS NOT NULL FROM sandbox_payouts WHERE id=$1", result.ID).Scan(&hasHold)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, hasHold, result.State == "reserved")
+		if _, err = s.ProgressPayout(ctx, senderID, result.ID, "cancel"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(t, states["reserved"], 1)
+	check(t, states["pending_liquidity"], 1)
 
 	preview, err := s.PreviewPayout(ctx, senderID, "payout-1", "10", "SIM-BENEFICIARY")
 	if err != nil {
@@ -131,4 +177,36 @@ func TestManualRialDeposit(t *testing.T) {
 	if _, err = s.ProgressPayout(ctx, senderID, draft.ID, "reserve"); !errors.Is(err, ErrStale) {
 		t.Fatal(err)
 	}
+
+	if _, err = s.ReconcileSandbox(ctx, senderID); !errors.Is(err, ErrRestricted) {
+		t.Fatal(err)
+	}
+	report, err := s.ReconcileSandbox(ctx, testReviewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, len(report.Findings), 0)
+	if _, err = db.Exec(ctx, "UPDATE sandbox_payout_inventory SET delivered=delivered+1 WHERE asset='SIM-USDT' AND network='TRON'"); err != nil {
+		t.Fatal(err)
+	}
+	for _, instant := range []string{"2026-03-31T20:59:00Z", "2026-03-31T20:59:30Z", "2026-03-31T21:00:00Z"} {
+		now, err := time.Parse(time.RFC3339, instant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Clock = func() time.Time { return now }
+		if err = s.RunDueReconciliation(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var days []string
+	err = db.QueryRow(ctx, `SELECT array_agg(scheduled_day::text ORDER BY scheduled_day)
+ FROM sandbox_reconciliation_runs WHERE findings @> '[{"kind":"payout_inventory_drift"}]'`).Scan(&days)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, len(days), 2)
+	check(t, days[0], "2026-03-31")
+	check(t, days[1], "2026-04-01")
+
 }

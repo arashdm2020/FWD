@@ -79,6 +79,10 @@ func (api API) manualTreasuryRoutes(mux *http.ServeMux) {
 		out, err := api.vouchers.ManualRialPosition(r.Context(), actor)
 		voucherResponse(w, out, err)
 	}))
+	mux.HandleFunc("POST /v1/treasury/reconciliation", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		out, err := api.vouchers.ReconcileSandbox(r.Context(), actor)
+		voucherResponse(w, out, err)
+	}))
 	for _, route := range []string{"deposits", "operations"} {
 		mux.HandleFunc("GET /v1/treasury/"+route, api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
 			out, err := api.vouchers.ManualDeposits(r.Context(), actor, route == "operations")
