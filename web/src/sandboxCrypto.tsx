@@ -9,6 +9,7 @@ type CryptoOrder = {
   usd: string
   destination: string
   expiresAt: string
+  attempt: number
   state: string
   txid?: string
   reason?: string
@@ -63,13 +64,17 @@ export function SandboxCrypto() {
       {order.txid && <p><Ltr>{order.txid}</Ltr></p>}
       {order.reason && <p>{t('crypto_' + order.reason)}</p>}
       {order.reference && <p><Ltr>{order.reference}</Ltr></p>}
-      {order.state === 'ordered' && <form className="finance-form" onSubmit={(event) => {
+      {(order.state === 'ordered' || order.state === 'exception') && <form className="finance-form" onSubmit={(event) => {
         event.preventDefault()
         const txid = String(new FormData(event.currentTarget).get('txid'))
-        void submit('/' + order.id + '/claim', { txid })
+        if (order.state === 'exception') {
+          void submit('/' + order.id + '/correction', { txid, previousAttempt: order.attempt })
+        } else {
+          void submit('/' + order.id + '/claim', { txid })
+        }
       }}>
         <label>TXID<input name="txid" required pattern="[a-fA-F0-9]{64}" maxLength={64} dir="ltr" /></label>
-        <button className="secondary" disabled={busy}>{t('cryptoClaim')}</button>
+        <button className="secondary" disabled={busy}>{t(order.state === 'exception' ? 'cryptoCorrect' : 'cryptoClaim')}</button>
       </form>}
     </article>)}</RemoteContent>
   </section>

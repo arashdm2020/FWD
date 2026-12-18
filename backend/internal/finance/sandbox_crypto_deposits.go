@@ -23,6 +23,7 @@ type SandboxCryptoOrder struct {
 	QuoteVersion int       `json:"quoteVersion"`
 	ExpiresAt    time.Time `json:"expiresAt"`
 	State        string    `json:"state"`
+	Attempt      int       `json:"attempt"`
 	TXID         *string   `json:"txid,omitempty"`
 	Reason       *string   `json:"reason,omitempty"`
 	Reference    *string   `json:"reference,omitempty"`
@@ -40,17 +41,23 @@ type SandboxChainEvent struct {
 
 // Each claim is joined to its own order, including orders awaiting their first claim.
 const cryptoOrders = `SELECT o.id::text,o.native_amount,o.usd,o.network,o.asset_contract,o.destination,o.quote_source,o.quote_version,o.expires_at,
- CASE WHEN r.journal_id IS NOT NULL THEN 'credited' WHEN r.reason IS NOT NULL THEN 'exception' WHEN c.txid IS NOT NULL THEN 'under_review' ELSE 'ordered' END,
- c.txid,r.reason,j.reference FROM sandbox_crypto_orders o
- LEFT JOIN sandbox_crypto_claims c ON (c.environment,c.brand_id,c.order_id)=(o.environment,o.brand_id,o.id)
- LEFT JOIN sandbox_crypto_reviews r ON (r.environment,r.brand_id,r.order_id)=(o.environment,o.brand_id,o.id)
- LEFT JOIN journals j ON (j.environment,j.brand_id,j.id)=(r.environment,r.brand_id,r.journal_id)
+ CASE WHEN v.journal_id IS NOT NULL THEN 'reversed' WHEN x.txid IS NOT NULL THEN 'disputed' WHEN r.journal_id IS NOT NULL THEN 'credited' WHEN r.reason IS NOT NULL THEN 'exception' WHEN c.txid IS NOT NULL THEN 'under_review' ELSE 'ordered' END,
+ COALESCE(c.attempt,0),c.txid,r.reason,j.reference FROM sandbox_crypto_orders o
+ LEFT JOIN LATERAL (
+     SELECT c.* FROM sandbox_crypto_claims c
+     WHERE (c.environment,c.brand_id,c.order_id)=(o.environment,o.brand_id,o.id)
+     ORDER BY c.attempt DESC LIMIT 1
+ ) c ON true
+ LEFT JOIN sandbox_crypto_reviews r ON (r.environment,r.brand_id,r.order_id,r.attempt)=(c.environment,c.brand_id,c.order_id,c.attempt)
+ LEFT JOIN sandbox_chain_orphans x ON (x.environment,x.brand_id,x.network,x.txid,x.event_index)=(r.environment,r.brand_id,r.network,r.txid,r.event_index)
+ LEFT JOIN sandbox_chain_reversals v ON (v.environment,v.brand_id,v.network,v.txid,v.event_index)=(x.environment,x.brand_id,x.network,x.txid,x.event_index)
+ LEFT JOIN journals j ON (j.environment,j.brand_id,j.id)=(r.environment,r.brand_id,COALESCE(v.journal_id,r.journal_id))
  WHERE (o.environment,o.brand_id)=($1,$2)`
 
 func scanCryptoOrder(row pgx.Row) (SandboxCryptoOrder, error) {
 	var o SandboxCryptoOrder
 	var amount, usd int64
-	err := row.Scan(&o.ID, &amount, &usd, &o.Network, &o.Contract, &o.Destination, &o.QuoteSource, &o.QuoteVersion, &o.ExpiresAt, &o.State, &o.TXID, &o.Reason, &o.Reference)
+	err := row.Scan(&o.ID, &amount, &usd, &o.Network, &o.Contract, &o.Destination, &o.QuoteSource, &o.QuoteVersion, &o.ExpiresAt, &o.State, &o.Attempt, &o.TXID, &o.Reason, &o.Reference)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, ErrMissing
 	}
@@ -131,7 +138,7 @@ func (s VoucherStore) ClaimCryptoOrder(ctx context.Context, actor, id, txid stri
 	if _, err = scanCryptoOrder(tx.QueryRow(ctx, cryptoOrders+" AND o.id=$3 AND o.buyer_id=$4", s.Environment, s.Brand, id, actor)); err != nil {
 		return SandboxCryptoOrder{}, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO sandbox_crypto_claims VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, s.Environment, s.Brand, id, txid, s.now())
+	_, err = tx.Exec(ctx, `INSERT INTO sandbox_crypto_claims(environment,brand_id,order_id,txid,claimed_at) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, s.Environment, s.Brand, id, txid, s.now())
 	if err != nil {
 		return SandboxCryptoOrder{}, err
 	}
@@ -141,6 +148,41 @@ func (s VoucherStore) ClaimCryptoOrder(ctx context.Context, actor, id, txid stri
 	}
 	if o.TXID == nil || *o.TXID != txid {
 		return o, ErrConflict
+	}
+	return o, tx.Commit(ctx)
+}
+
+// CorrectCryptoClaim appends a new claim only after an exception was recorded.
+// An exact retry is tied to the same previous attempt and cannot create another.
+func (s VoucherStore) CorrectCryptoClaim(ctx context.Context, actor, id, txid string, previous int) (SandboxCryptoOrder, error) {
+	txid = strings.ToLower(txid)
+	if !uuidPattern.MatchString(id) || !validSandboxTXID(txid) || previous < 1 || previous >= 2147483647 {
+		return SandboxCryptoOrder{}, ErrInvalid
+	}
+	tx, err := s.begin(ctx)
+	if err != nil {
+		return SandboxCryptoOrder{}, err
+	}
+	defer tx.Rollback(ctx)
+	query := cryptoOrders + " AND o.id=$3 AND o.buyer_id=$4"
+	o, err := scanCryptoOrder(tx.QueryRow(ctx, query, s.Environment, s.Brand, id, actor))
+	if err != nil {
+		return o, err
+	}
+	if o.Attempt == previous+1 && o.TXID != nil && *o.TXID == txid {
+		return o, nil
+	}
+	if o.Attempt != previous || o.State != "exception" {
+		return o, ErrStale
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO sandbox_crypto_claims(environment,brand_id,order_id,txid,claimed_at,attempt)
+ VALUES ($1,$2,$3,$4,$5,$6)`, s.Environment, s.Brand, id, txid, s.now(), previous+1)
+	if err != nil {
+		return o, err
+	}
+	o, err = scanCryptoOrder(tx.QueryRow(ctx, query, s.Environment, s.Brand, id, actor))
+	if err != nil {
+		return o, err
 	}
 	return o, tx.Commit(ctx)
 }
@@ -188,7 +230,11 @@ func (s VoucherStore) ObserveCryptoEvent(ctx context.Context, actor string, even
 }
 
 func (s VoucherStore) ReviewCryptoOrder(ctx context.Context, actor, id string) (SandboxCryptoOrder, error) {
-	if !uuidPattern.MatchString(id) {
+	return s.ReviewCryptoAttempt(ctx, actor, id, 1)
+}
+
+func (s VoucherStore) ReviewCryptoAttempt(ctx context.Context, actor, id string, attempt int) (SandboxCryptoOrder, error) {
+	if !uuidPattern.MatchString(id) || attempt < 1 {
 		return SandboxCryptoOrder{}, ErrInvalid
 	}
 	tx, err := s.begin(ctx)
@@ -204,14 +250,18 @@ func (s VoucherStore) ReviewCryptoOrder(ctx context.Context, actor, id string) (
 	if err != nil {
 		return o, err
 	}
-	if o.State == "credited" || o.State == "exception" {
+	if o.Attempt != attempt {
+		return o, ErrStale
+	}
+	if o.State == "credited" || o.State == "exception" || o.State == "disputed" || o.State == "reversed" {
 		return o, nil
 	}
 	if o.TXID == nil {
 		return o, ErrStale
 	}
-	rows, err := tx.Query(ctx, `SELECT event_index,asset_contract,beneficiary,native_amount,executed,(e.finalized OR f.recorded_at IS NOT NULL),observer_id::text,observed_at
+	rows, err := tx.Query(ctx, `SELECT event_index,asset_contract,beneficiary,native_amount,executed,(e.finalized OR f.recorded_at IS NOT NULL),e.observer_id::text,e.observed_at,(x.txid IS NOT NULL)
  FROM sandbox_chain_events e LEFT JOIN sandbox_chain_finality f USING(environment,brand_id,network,txid,event_index)
+ LEFT JOIN sandbox_chain_orphans x USING(environment,brand_id,network,txid,event_index)
  WHERE (environment,brand_id,network,txid)=($1,$2,$3,$4) ORDER BY event_index`, s.Environment, s.Brand, o.Network, *o.TXID)
 	if err != nil {
 		return o, err
@@ -220,12 +270,12 @@ func (s VoucherStore) ReviewCryptoOrder(ctx context.Context, actor, id string) (
 		index                           int32
 		contract, beneficiary, observer string
 		amount                          int64
-		executed, finalized             bool
+		executed, finalized, orphaned   bool
 		observed                        time.Time
 	}
 	events, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (observation, error) {
 		var e observation
-		err := r.Scan(&e.index, &e.contract, &e.beneficiary, &e.amount, &e.executed, &e.finalized, &e.observer, &e.observed)
+		err := r.Scan(&e.index, &e.contract, &e.beneficiary, &e.amount, &e.executed, &e.finalized, &e.observer, &e.observed, &e.orphaned)
 		return e, err
 	})
 	if err != nil {
@@ -248,6 +298,8 @@ func (s VoucherStore) ReviewCryptoOrder(ctx context.Context, actor, id string) (
 	case 1:
 		event = matches[0]
 		switch {
+		case event.orphaned:
+			reason = "orphaned_receipt"
 		case !event.executed:
 			reason = "execution_failed"
 		case !event.finalized:
@@ -262,8 +314,8 @@ func (s VoucherStore) ReviewCryptoOrder(ctx context.Context, actor, id string) (
 	}
 	now := s.now()
 	if reason != "" {
-		_, err = tx.Exec(ctx, `INSERT INTO sandbox_crypto_reviews(environment,brand_id,order_id,reviewer_id,reviewed_at,reason)
- VALUES ($1,$2,$3,$4,$5,$6)`, s.Environment, s.Brand, id, actor, now, reason)
+		_, err = tx.Exec(ctx, `INSERT INTO sandbox_crypto_reviews(environment,brand_id,order_id,reviewer_id,reviewed_at,reason,attempt)
+ VALUES ($1,$2,$3,$4,$5,$6,$7)`, s.Environment, s.Brand, id, actor, now, reason, attempt)
 	} else {
 		var wallet, funding string
 		err = tx.QueryRow(ctx, `SELECT w.id::text,f.id::text FROM ledger_accounts w JOIN ledger_accounts f USING(environment,brand_id,currency)
@@ -282,8 +334,8 @@ func (s VoucherStore) ReviewCryptoOrder(ctx context.Context, actor, id string) (
 		if err != nil {
 			return o, err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO sandbox_crypto_reviews(environment,brand_id,order_id,reviewer_id,reviewed_at,network,txid,event_index,journal_id)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, s.Environment, s.Brand, id, actor, now, o.Network, *o.TXID, event.index, j.id)
+		_, err = tx.Exec(ctx, `INSERT INTO sandbox_crypto_reviews(environment,brand_id,order_id,reviewer_id,reviewed_at,network,txid,event_index,journal_id,attempt)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, s.Environment, s.Brand, id, actor, now, o.Network, *o.TXID, event.index, j.id, attempt)
 		if err != nil {
 			return o, err
 		}

@@ -1,8 +1,10 @@
 package server
 
 import (
-	"github.com/arashdm2020/FWD/backend/internal/finance"
 	"net/http"
+	"strconv"
+
+	"github.com/arashdm2020/FWD/backend/internal/finance"
 )
 
 func (api API) sandboxCryptoRoutes(mux *http.ServeMux) {
@@ -40,8 +42,28 @@ func (api API) sandboxCryptoRoutes(mux *http.ServeMux) {
 		out, err := api.vouchers.ClaimCryptoOrder(r.Context(), actor, r.PathValue("id"), in.TXID)
 		voucherResponse(w, out, err)
 	}))
+	mux.HandleFunc("POST "+base+"/{id}/correction", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		var in struct {
+			TXID            string `json:"txid"`
+			PreviousAttempt int    `json:"previousAttempt"`
+		}
+		if !decodeFinancial(w, r, &in) {
+			return
+		}
+		out, err := api.vouchers.CorrectCryptoClaim(r.Context(), actor, r.PathValue("id"), in.TXID, in.PreviousAttempt)
+		voucherResponse(w, out, err)
+	}))
 	mux.HandleFunc("POST "+base+"/{id}/review", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
-		out, err := api.vouchers.ReviewCryptoOrder(r.Context(), actor, r.PathValue("id"))
+		attempt := 1
+		if value := r.URL.Query().Get("attempt"); value != "" {
+			var err error
+			attempt, err = strconv.Atoi(value)
+			if err != nil {
+				voucherResponse(w, nil, finance.ErrInvalid)
+				return
+			}
+		}
+		out, err := api.vouchers.ReviewCryptoAttempt(r.Context(), actor, r.PathValue("id"), attempt)
 		voucherResponse(w, out, err)
 	}))
 	mux.HandleFunc("POST "+base+"/evidence", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
@@ -55,4 +77,24 @@ func (api API) sandboxCryptoRoutes(mux *http.ServeMux) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.HandleFunc("POST "+base+"/evidence/orphan", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		var key finance.SandboxCryptoEventKey
+		if !decodeFinancial(w, r, &key) {
+			return
+		}
+		if err := api.vouchers.OrphanCryptoEvent(r.Context(), actor, key); err != nil {
+			voucherResponse(w, nil, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	mux.HandleFunc("POST "+base+"/evidence/reversal", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		var key finance.SandboxCryptoEventKey
+		if !decodeFinancial(w, r, &key) {
+			return
+		}
+		reference, err := api.vouchers.ReverseOrphanedCryptoCredit(r.Context(), actor, key)
+		voucherResponse(w, map[string]string{"reference": reference}, err)
+	}))
+
 }

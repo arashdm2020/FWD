@@ -2300,6 +2300,13 @@ paths:
         default:
           $ref: '#/components/responses/Error'
       parameters:
+      - in: query
+        name: attempt
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+        description: Review the observed claim version. A stale version returns a conflict.
       - $ref: '#/components/parameters/Origin'
       - in: path
         name: id
@@ -2327,6 +2334,116 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/SandboxChainEvent'
+  /v1/treasury/crypto/{id}/correction:
+    post:
+      operationId: correctSandboxCryptoClaim
+      description: Append a corrected TXID after a recorded exception. Buyer only.
+      security:
+      - session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - txid
+              - previousAttempt
+              properties:
+                txid:
+                  type: string
+                  pattern: ^[0-9a-fA-F]{64}$
+                previousAttempt:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: Sandbox result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxCryptoOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/treasury/crypto/evidence/orphan:
+    post:
+      operationId: recordSandboxCryptoOrphan
+      description: Record an orphaned TRON fixture event and isolate available credited
+        exposure. Treasury evidence role only.
+      security:
+      - session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - txid
+              - eventIndex
+              properties:
+                txid:
+                  type: string
+                  pattern: ^[0-9a-fA-F]{64}$
+                eventIndex:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+      responses:
+        '204':
+          description: Sandbox result
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/treasury/crypto/evidence/reversal:
+    post:
+      operationId: reverseSandboxCryptoCredit
+      description: Reverse a fully held orphaned receipt through a corrective journal.
+        Treasury reviewer only.
+      security:
+      - session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - txid
+              - eventIndex
+              properties:
+                txid:
+                  type: string
+                  pattern: ^[0-9a-fA-F]{64}$
+                eventIndex:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+      responses:
+        '200':
+          description: Sandbox result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - reference
+                properties:
+                  reference:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
   /v1/treasury/payouts:
     get:
       operationId: sandboxPayoutHistory
@@ -2507,6 +2624,7 @@ components:
     SandboxCryptoOrder:
       type: object
       required:
+      - attempt
       - amount
       - usd
       - network
@@ -2518,6 +2636,9 @@ components:
       - id
       - state
       properties:
+        attempt:
+          type: integer
+          minimum: 0
         amount:
           type: string
         usd:
@@ -2545,6 +2666,8 @@ components:
           - under_review
           - exception
           - credited
+          - disputed
+          - reversed
         txid:
           type: string
           pattern: ^[0-9a-fA-F]{64}$

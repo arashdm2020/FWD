@@ -118,6 +118,130 @@ func TestSandboxCryptoDeposits(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(t, wallet[0].Available, "262.000000")
+	correctedTXID := strings.Repeat("f", 64)
+	if _, err = s.CorrectCryptoClaim(ctx, recipientID, orders[2].ID, correctedTXID, 1); !errors.Is(err, ErrMissing) {
+		t.Fatal(err)
+	}
+	if _, err = s.CorrectCryptoClaim(ctx, senderID, orders[0].ID, correctedTXID, 1); !errors.Is(err, ErrStale) {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		wg.Go(func() {
+			ref := correctedTXID
+			if i == 2 {
+				ref = strings.Repeat("9", 64)
+			}
+			results[i], reviewErrors[i] = s.CorrectCryptoClaim(ctx, senderID, orders[2].ID, ref, 1)
+		})
+	}
+	wg.Wait()
+	winningTXID := correctedTXID
+	if reviewErrors[2] == nil {
+		winningTXID = strings.Repeat("9", 64)
+	}
+	for i, err := range reviewErrors[:3] {
+		if (i == 2) == (winningTXID == correctedTXID) {
+			if !errors.Is(err, ErrStale) {
+				t.Fatal(err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, results[i].Attempt, 2)
+	}
+	err = s.ObserveCryptoEvent(ctx, testManager, SandboxChainEvent{TXID: winningTXID, Index: 0, Contract: orders[2].Contract, Beneficiary: orders[2].Destination, Amount: "12", Executed: true, Finalized: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.ReviewCryptoOrder(ctx, testReviewer, orders[2].ID); !errors.Is(err, ErrStale) {
+		t.Fatal(err)
+	}
+	for range 2 {
+		res, err := s.ReviewCryptoAttempt(ctx, testReviewer, orders[2].ID, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, res.State, "credited")
+	}
+	var originalReason string
+	err = db.QueryRow(ctx, "SELECT reason FROM sandbox_crypto_reviews WHERE order_id=$1 AND attempt=1", orders[2].ID).Scan(&originalReason)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, originalReason, "unmatched_attribution")
+
+	orphan := SandboxCryptoEventKey{TXID: txid, Index: 0}
+	if err = s.OrphanCryptoEvent(ctx, testReviewer, orphan); !errors.Is(err, ErrRestricted) {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err = s.OrphanCryptoEvent(ctx, testManager, orphan); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wallet, err = s.Wallet(ctx, senderID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, wallet[0].Available, "262.000000")
+	disputed, err := s.ReviewCryptoOrder(ctx, testReviewer, orders[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, disputed.State, "disputed")
+	var refs [2]string
+	var reversalErrors [2]error
+	for i := range refs {
+		wg.Go(func() { refs[i], reversalErrors[i] = s.ReverseOrphanedCryptoCredit(ctx, testReviewer, orphan) })
+	}
+	wg.Wait()
+	for _, err := range reversalErrors {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(t, refs[0], refs[1])
+	var original string
+	err = db.QueryRow(ctx, `SELECT prior.reference FROM journals j JOIN journals prior ON prior.id=j.corrects
+ WHERE j.reference=$1 AND j.kind='correction'`, refs[0]).Scan(&original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, original, *disputed.Reference)
+	reversed, err := s.ReviewCryptoOrder(ctx, testReviewer, orders[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, reversed.State, "reversed")
+	unrelated, err := s.ReviewCryptoOrder(ctx, testReviewer, orders[1].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, unrelated.State, "credited")
+
+	pre, err := s.CreateCryptoOrder(ctx, senderID, "pre-credit-reorg", "12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	preTXID := strings.Repeat("3", 64)
+	if _, err = s.ClaimCryptoOrder(ctx, senderID, pre.ID, preTXID); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ObserveCryptoEvent(ctx, testManager, SandboxChainEvent{TXID: preTXID, Contract: pre.Contract, Beneficiary: pre.Destination, Amount: "12", Executed: true, Finalized: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.OrphanCryptoEvent(ctx, testManager, SandboxCryptoEventKey{TXID: preTXID}); err != nil {
+		t.Fatal(err)
+	}
+	pre, err = s.ReviewCryptoOrder(ctx, testReviewer, pre.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, *pre.Reason, "orphaned_receipt")
+	check(t, pre.Reference == nil, true)
+
 	now := s.now()
 	s.Clock = func() time.Time { return now }
 	for _, scenario := range []struct {
