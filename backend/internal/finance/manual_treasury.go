@@ -13,32 +13,41 @@ import (
 const sandboxRialRate int64 = 800000
 
 type ManualDeposit struct {
-	ID        string    `json:"id"`
-	Evidence  string    `json:"evidenceId"`
-	Rial      string    `json:"rial"`
-	USD       string    `json:"usd"`
-	Rate      string    `json:"rialPerUsd"`
-	State     string    `json:"state"`
-	Reason    *string   `json:"reason,omitempty"`
-	Reference *string   `json:"reference,omitempty"`
-	Expires   time.Time `json:"expiresAt"`
+	ID               string    `json:"id"`
+	Evidence         string    `json:"evidenceId"`
+	Rial             string    `json:"rial"`
+	USD              string    `json:"usd"`
+	Rate             string    `json:"rialPerUsd"`
+	State            string    `json:"state"`
+	Reason           *string   `json:"reason,omitempty"`
+	Reference        *string   `json:"reference,omitempty"`
+	Destination      *string   `json:"destinationCard,omitempty"`
+	ReceiptReference *string   `json:"receiptReference,omitempty"`
+	Toman            string    `json:"toman"`
+	Expires          time.Time `json:"expiresAt"`
 }
 
 const manualDepositQuery = `SELECT d.id::text,d.evidence_id::text,d.rial::text,d.usd,d.rate::text,
  CASE WHEN r.journal_id IS NOT NULL THEN 'credited' WHEN r.order_id IS NOT NULL THEN 'rejected'
- WHEN d.expires_at<= $3 THEN 'expired' WHEN b.evidence_id IS NOT NULL THEN 'review' ELSE 'awaiting_evidence' END,
- r.reason,j.reference,d.expires_at
+ WHEN b.evidence_id IS NOT NULL THEN 'review'
+ WHEN c.order_id IS NOT NULL THEN 'awaiting_bank_match'
+ WHEN d.expires_at<= $3 THEN 'expired' WHEN d.destination_card IS NOT NULL THEN 'awaiting_receipt' ELSE 'awaiting_evidence' END,
+ r.reason,j.reference,d.expires_at,d.destination_card,c.bank_reference
  FROM sandbox_deposit_orders d LEFT JOIN sandbox_deposit_reviews r
  ON (r.environment,r.brand_id,r.order_id)=(d.environment,d.brand_id,d.id)
  LEFT JOIN sandbox_bank_statement b ON (b.environment,b.brand_id,b.evidence_id)=(d.environment,d.brand_id,d.evidence_id)
+ LEFT JOIN sandbox_manual_card_receipts c ON (c.environment,c.brand_id,c.order_id)=(d.environment,d.brand_id,d.id)
  LEFT JOIN journals j ON (j.environment,j.brand_id,j.id)=(r.environment,r.brand_id,r.journal_id)
  WHERE (d.environment,d.brand_id)=($1,$2)`
 
 func scanManualDeposit(row pgx.Row) (ManualDeposit, error) {
 	var d ManualDeposit
 	var usd int64
-	err := row.Scan(&d.ID, &d.Evidence, &d.Rial, &usd, &d.Rate, &d.State, &d.Reason, &d.Reference, &d.Expires)
+	err := row.Scan(&d.ID, &d.Evidence, &d.Rial, &usd, &d.Rate, &d.State, &d.Reason, &d.Reference, &d.Expires, &d.Destination, &d.ReceiptReference)
 	d.USD = decimal(usd)
+	if rial, ok := new(big.Rat).SetString(d.Rial); ok {
+		d.Toman = rial.Quo(rial, big.NewRat(10, 1)).FloatString(1)
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrMissing
 	}
@@ -64,9 +73,7 @@ func (s VoucherStore) ManualDeposits(ctx context.Context, actor string, operator
 	query := manualDepositQuery
 	args := []any{s.Environment, s.Brand, s.now()}
 	if operator {
-		if err = s.treasuryRole(ctx, tx, actor, "reviewer"); errors.Is(err, ErrRestricted) {
-			err = s.treasuryRole(ctx, tx, actor, "evidence")
-		}
+		err = s.manualDepositOperator(ctx, tx, actor)
 		if err != nil {
 			return nil, err
 		}
@@ -82,6 +89,17 @@ func (s VoucherStore) ManualDeposits(ctx context.Context, actor string, operator
 }
 
 func (s VoucherStore) CreateManualDeposit(ctx context.Context, actor, key, rialText string) (ManualDeposit, error) {
+	return s.createManualDeposit(ctx, actor, key, rialText, nil)
+}
+
+func (s VoucherStore) CreateManualCardDeposit(ctx context.Context, actor, key, rialText, card string) (ManualDeposit, error) {
+	if !manualCardPattern.MatchString(card) {
+		return ManualDeposit{}, ErrPolicy
+	}
+	return s.createManualDeposit(ctx, actor, key, rialText, &card)
+}
+
+func (s VoucherStore) createManualDeposit(ctx context.Context, actor, key, rialText string, card *string) (ManualDeposit, error) {
 	rial, ok := new(big.Int).SetString(rialText, 10)
 	if !keyPattern.MatchString(key) || len(rialText) > 12 || !ok || rial.Sign() <= 0 || rial.String() != rialText {
 		return ManualDeposit{}, ErrInvalid
@@ -99,10 +117,18 @@ func (s VoucherStore) CreateManualDeposit(ctx context.Context, actor, key, rialT
 	if _, _, err = s.tier(ctx, tx, actor, now); err != nil {
 		return ManualDeposit{}, err
 	}
+	var version *int
+	if card != nil {
+		p, err := s.activePolicy(ctx, tx)
+		if err != nil {
+			return ManualDeposit{}, err
+		}
+		version = &p.version
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO sandbox_deposit_orders
- (environment,brand_id,buyer_id,request_key,rial,usd,rate,expires_at)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (environment,brand_id,buyer_id,request_key) DO NOTHING`,
-		s.Environment, s.Brand, actor, key, rial.Int64(), usd, sandboxRialRate, now.Add(15*time.Minute))
+ (environment,brand_id,buyer_id,request_key,rial,usd,rate,expires_at,destination_card,policy_version)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (environment,brand_id,buyer_id,request_key) DO NOTHING`,
+		s.Environment, s.Brand, actor, key, rial.Int64(), usd, sandboxRialRate, now.Add(15*time.Minute), card, version)
 	if err != nil {
 		return ManualDeposit{}, err
 	}
@@ -110,7 +136,7 @@ func (s VoucherStore) CreateManualDeposit(ctx context.Context, actor, key, rialT
 	if err != nil {
 		return d, err
 	}
-	if d.Rial != rialText {
+	if d.Rial != rialText || (d.Destination == nil) != (card == nil) {
 		return d, ErrConflict
 	}
 	return d, tx.Commit(ctx)
@@ -160,16 +186,19 @@ func (s VoucherStore) DecideManualDeposit(ctx context.Context, actor, id, action
 		return d, ErrConflict
 	}
 	if action == "observe" {
+		if d.Destination != nil {
+			return d, ErrInvalid
+		}
 		if !now.Before(expiry) {
 			return d, ErrStale
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO sandbox_bank_statement VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, s.Environment, s.Brand, evidence, rial, now)
+		_, err = tx.Exec(ctx, `INSERT INTO sandbox_bank_statement(environment,brand_id,evidence_id,rial,observed_at) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, s.Environment, s.Brand, evidence, rial, now)
 	} else {
 		var journalID *string
 		if action == "approve" {
 			var observed bool
 			err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM sandbox_bank_statement WHERE (environment,brand_id,evidence_id,rial)=($1,$2,$3,$4)
-   AND observed_at<$5)`, s.Environment, s.Brand, evidence, rial, expiry).Scan(&observed)
+   AND observed_at<$5 AND ($6::text IS NULL OR (destination_card=$6 AND bank_reference=$7 AND observer_id<>$8)))`, s.Environment, s.Brand, evidence, rial, expiry, d.Destination, d.ReceiptReference, actor).Scan(&observed)
 			if err != nil {
 				return d, err
 			}

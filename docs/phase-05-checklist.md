@@ -2,7 +2,7 @@
 
 | Requirement | Status and evidence |
 | --- | --- |
-| Manual IRR order, independent evidence and approval | Verified in PostgreSQL by TestManualRialDeposit. |
+| Manual IRR order, independent evidence and approval | Verified in PostgreSQL by TestManualRialDeposit and TestManualCardReceipt. Chromium verified card display, upload, bank matching, approval and customer history in 360px Persian RTL. |
 | USD preview, atomic wallet/quota/inventory holds, unknown recovery | Verified in PostgreSQL by TestManualRialDeposit. One configured synthetic route with zero network fee. Additional asset rows are inventory identifiers only. |
 | Withdrawal UI | Implemented for preview, reservation, cancellation and buyer-scoped history in English and Persian. The operator UX remains open. |
 | Synthetic identity decision | Implemented for IR, TR and other fixture paths. Independent approval verified by TestSection44. Document collection and a complete UI are open. |
@@ -10,7 +10,7 @@
 | Payout controls and replay | Migration 012 upgrades existing unknown payouts. Confirmed evidence replay has one financial effect. |
 | Daily and on-demand reconciliation | Migration 013 and `TestManualRialDeposit` verify immutable reports, reviewer authorization, the Istanbul day boundary, and payout inventory drift. |
 | §40–43 acceptance | Evidence in `TestManualRialDeposit`, `TestMerchantSandbox`, `TestFinancialIntegration`, and `TestUpgradePayoutDispatchIntent`. Simultaneous manual receipt approval, two USD 80 reservations with USD 100 route inventory, expired quotes, held principal during unknown outcomes, original quota attribution, and Sandbox isolation have targeted coverage. |
-| Open Sandbox gates | Deterministic crypto/gateway/card provider flows, multiple events per TXID, shared bank settlement, native gas expense and multi-asset reservation, full role separation and operator UX, comprehensive reconciliation with correction tracking and complete OpenAPI parity. |
+| Open Sandbox gates | Additional deterministic crypto routes, multiple events per TXID, shared bank settlement, native gas expense and multi-asset reservation, full role separation and operator UX, comprehensive reconciliation with correction tracking and complete OpenAPI parity. |
 | Browser smoke | Chromium exercised English web sign-in at 1280px and simulated Telegram sign-in in Persian RTL at 360px. Both verified withdrawal preview, reserve, cancel, and no horizontal overflow. Unimplemented provider and operator paths remain open. |
 | WP7 release gates | Live route and market approvals, key custody, production access, incident exercises including point-in-time recovery, audit, and operating evidence remain outside Sandbox acceptance. |
 
@@ -52,6 +52,13 @@ Migration 017 records a buyer's exact consent for recovery shortfalls and one re
 
 For a finalized TRON fixture event that returns to the chain, the evidence operator submits its synthetic block reference and a separate reviewer approves reinstatement. Before credit, this allows a corrected claim to be evaluated against the restored evidence. Before reversal, reinstatement releases the original and recovery holds. After reversal, it creates exactly one corrective journal linked to the reversal. Migration 018 preserves existing lifecycle records as cycle 1. Submit the next cycle with a new orphan report only after the previous cycle closes. Keep the same cycle on every retry, recovery consent and reviewer decision. Each reversal corrects the latest effective credit journal, and a reinstatement corrects its own cycle reversal. A cycle without a reversal releases its holds without posting.
 
-Visa and Mastercard — Deferred by owner — خارج از محدودهٔ فعلی. Domestic card-to-card, the Iranian gateway, and associated bank settlement remain in overall Phase 5 scope.
+Visa and Mastercard — Deferred by owner — خارج از محدودهٔ فعلی. Domestic manual card-to-card and associated bank settlement remain in overall Phase 5 scope.
 
 Prior Section 44 and backup restore evidence was verified on `3e024098bf99399ca60952d21ea951a911d6a15c`. These drills were not repeated for migration 018.
+
+
+### Iranian receipts scope
+
+Phonatic automated verification and the Iranian gateway — Deferred by owner — pending provider approval. Operator deposit settings expose a reserved provider slot as pending approval and disabled. Provider identifiers and integration contracts are pending official documentation. Visa and Mastercard remain deferred by owner.
+
+The active Sandbox acceptance path is manual card-to-card. Configure the synthetic destination with `FWD_SANDBOX_MANUAL_DEPOSIT_CARD`. Each order snapshots the destination card, IRR amount, quote and policy version. The buyer uploads a PNG or JPEG receipt with its bank transaction reference. A treasury evidence operator enters the independently observed reference, amount and destination card from the statement, with a reason. The reference is the canonical bank transaction identity and is unique across manual allocations within the brand. An independent reviewer records the decision. A credited order returns its journal reference in history. Existing fixture-only deposits keep their historical rules for Section 44.

@@ -11,11 +11,12 @@ import (
 )
 
 type Config struct {
-	Environment string
-	FixtureAuth bool
-	Origin      string
-	Addr        string
-	DatabaseURL string
+	Environment       string
+	FixtureAuth       bool
+	Origin            string
+	Addr              string
+	DatabaseURL       string
+	ManualDepositCard string
 }
 
 func LoadConfig() (Config, error) {
@@ -24,11 +25,12 @@ func LoadConfig() (Config, error) {
 		return Config{}, errors.New("invalid FWD_FIXTURE_AUTH")
 	}
 	config := Config{
-		Environment: setting("FWD_ENV", "sandbox"),
-		FixtureAuth: fixture,
-		Origin:      setting("FWD_ORIGIN", "http://localhost:8080"),
-		Addr:        setting("FWD_ADDR", "127.0.0.1:8081"),
-		DatabaseURL: os.Getenv("DATABASE_URL"),
+		Environment:       setting("FWD_ENV", "sandbox"),
+		FixtureAuth:       fixture,
+		Origin:            setting("FWD_ORIGIN", "http://localhost:8080"),
+		Addr:              setting("FWD_ADDR", "127.0.0.1:8081"),
+		DatabaseURL:       os.Getenv("DATABASE_URL"),
+		ManualDepositCard: setting("FWD_SANDBOX_MANUAL_DEPOSIT_CARD", "0000000000000000"),
 	}
 	return config, config.validate()
 }

@@ -2071,6 +2071,12 @@ paths:
       responses:
         '200':
           description: Scoped Sandbox result
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ManualCardDeposit'
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -2080,6 +2086,10 @@ paths:
       responses:
         '200':
           description: Scoped Sandbox result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualCardDeposit'
         default:
           $ref: '#/components/responses/Error'
       parameters:
@@ -2108,6 +2118,12 @@ paths:
       responses:
         '200':
           description: Scoped Sandbox result
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ManualCardDeposit'
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -2117,6 +2133,10 @@ paths:
       responses:
         '200':
           description: Scoped Sandbox result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualCardDeposit'
         default:
           $ref: '#/components/responses/Error'
       parameters:
@@ -2138,6 +2158,125 @@ paths:
                   type: string
                 reason:
                   type: string
+  /v1/treasury/deposits/{id}/receipt:
+    get:
+      operationId: getManualCardReceipt
+      description: Receipt image for the owner or a scoped treasury operator.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Receipt image for the owner or a scoped treasury operator.
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: submitManualCardReceipt
+      description: Upload a PNG or JPEG no larger than 512 KiB. Buyer only.
+      security:
+      - session: []
+      responses:
+        '204':
+          description: Upload a PNG or JPEG no larger than 512 KiB. Buyer only.
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/Origin'
+      - in: header
+        name: Bank-Reference
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+  /v1/treasury/operations/bank-match:
+    post:
+      operationId: matchManualBankEvidence
+      description: Record independent bank evidence. Treasury evidence role only.
+      security:
+      - session: []
+      responses:
+        '204':
+          description: Record independent bank evidence. Treasury evidence role only.
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - id
+              - bankReference
+              - rial
+              - destinationCard
+              - reason
+              properties:
+                id:
+                  type: string
+                bankReference:
+                  type: string
+                rial:
+                  type: string
+                destinationCard:
+                  type: string
+                reason:
+                  type: string
+  /v1/treasury/operations/deposit-providers:
+    get:
+      operationId: manualDepositProviders
+      description: Reserved provider status. Scoped treasury operators only.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Reserved provider status. Scoped treasury operators only.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - reservedProvider
+                properties:
+                  reservedProvider:
+                    type: string
+                    enum:
+                    - pending_approval_disabled
+        default:
+          $ref: '#/components/responses/Error'
   /v1/treasury/reconciliation:
     get:
       operationId: manualRialPosition
@@ -2760,6 +2899,42 @@ paths:
                   type: string
 components:
   schemas:
+    ManualCardDeposit:
+      type: object
+      required:
+      - id
+      - evidenceId
+      - rial
+      - toman
+      - usd
+      - rialPerUsd
+      - state
+      - expiresAt
+      properties:
+        id:
+          type: string
+        evidenceId:
+          type: string
+        rial:
+          type: string
+        toman:
+          type: string
+        usd:
+          type: string
+        rialPerUsd:
+          type: string
+        state:
+          type: string
+        expiresAt:
+          type: string
+        destinationCard:
+          type: string
+        receiptReference:
+          type: string
+        reason:
+          type: string
+        reference:
+          type: string
     SandboxCryptoOrder:
       type: object
       required:

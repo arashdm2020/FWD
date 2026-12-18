@@ -108,9 +108,10 @@ func (api API) manualTreasuryRoutes(mux *http.ServeMux) {
 		if !decodeFinancial(w, r, &input) {
 			return
 		}
-		out, err := api.vouchers.CreateManualDeposit(r.Context(), actor, r.Header.Get("Idempotency-Key"), input.Rial)
+		out, err := api.vouchers.CreateManualCardDeposit(r.Context(), actor, r.Header.Get("Idempotency-Key"), input.Rial, api.config.ManualDepositCard)
 		voucherResponse(w, out, err)
 	}))
+	api.manualCardReceiptRoutes(mux)
 	mux.HandleFunc("POST /v1/treasury/operations", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
 		var input struct {
 			ID     string `json:"id"`
@@ -118,6 +119,10 @@ func (api API) manualTreasuryRoutes(mux *http.ServeMux) {
 			Reason string `json:"reason"`
 		}
 		if !decodeFinancial(w, r, &input) {
+			return
+		}
+		if input.Action != "approve" && input.Action != "reject" {
+			voucherResponse(w, nil, finance.ErrInvalid)
 			return
 		}
 		out, err := api.vouchers.DecideManualDeposit(r.Context(), actor, input.ID, input.Action, input.Reason)
