@@ -2182,6 +2182,151 @@ paths:
                           type: string
         default:
           $ref: '#/components/responses/Error'
+  /v1/treasury/crypto:
+    get:
+      operationId: sandboxCryptoOrders
+      description: List buyer-scoped crypto orders.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Sandbox result
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SandboxCryptoOrder'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createSandboxCryptoOrder
+      description: Quote a synthetic TRON USDT deposit.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Sandbox result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxCryptoOrder'
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - amount
+              properties:
+                amount:
+                  type: string
+  /v1/treasury/crypto/{id}/claim:
+    post:
+      operationId: claimSandboxCryptoOrder
+      description: Submit a TXID for an owned order.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Sandbox result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxCryptoOrder'
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - txid
+              properties:
+                txid:
+                  type: string
+                  pattern: ^[0-9a-fA-F]{64}$
+  /v1/treasury/crypto/reviews:
+    get:
+      operationId: sandboxCryptoReviewQueue
+      description: List submitted claims. Treasury reviewer only.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Sandbox result
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SandboxCryptoOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/treasury/crypto/{id}/review:
+    post:
+      operationId: reviewSandboxCryptoOrder
+      description: Review independent synthetic evidence and credit a matching finalized
+        receipt. Treasury reviewer only.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Sandbox result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxCryptoOrder'
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/treasury/crypto/evidence:
+    post:
+      operationId: observeSandboxCryptoEvent
+      description: Import an independent TRON fixture event. Treasury evidence role
+        only.
+      security:
+      - session: []
+      responses:
+        '204':
+          description: Sandbox result
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SandboxChainEvent'
   /v1/treasury/payouts:
     get:
       operationId: sandboxPayoutHistory
@@ -2359,6 +2504,82 @@ paths:
                   type: string
 components:
   schemas:
+    SandboxCryptoOrder:
+      type: object
+      required:
+      - amount
+      - usd
+      - network
+      - contract
+      - destination
+      - quoteSource
+      - quoteVersion
+      - expiresAt
+      - id
+      - state
+      properties:
+        amount:
+          type: string
+        usd:
+          type: string
+        network:
+          type: string
+        contract:
+          type: string
+        destination:
+          type: string
+        quoteSource:
+          type: string
+        quoteVersion:
+          type: integer
+        expiresAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+          - ordered
+          - under_review
+          - exception
+          - credited
+        txid:
+          type: string
+          pattern: ^[0-9a-fA-F]{64}$
+        reason:
+          type: string
+        reference:
+          type: string
+    SandboxChainEvent:
+      type: object
+      required:
+      - txid
+      - eventIndex
+      - contract
+      - beneficiary
+      - amount
+      - executed
+      - finalized
+      properties:
+        txid:
+          type: string
+          pattern: ^[0-9a-fA-F]{64}$
+        eventIndex:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        contract:
+          type: string
+        beneficiary:
+          type: string
+        amount:
+          type: string
+        executed:
+          type: boolean
+        finalized:
+          type: boolean
     SandboxPayout:
       type: object
       required: [id, state, gross, fee, net, destination, expiresAt]

@@ -35,3 +35,11 @@ For a cold restore drill, stop the disposable source PostgreSQL instance and arc
 Migration 014 adds the expired payout state and scheduler audit events. The existing Sandbox worker checks deadlines and releases eligible wallet, quota and inventory holds in one transaction. Expiry is limited to previews, liquidity waits and reservations without an executor or dispatch intent. A retry or restart leaves an already expired request unchanged. Submitting, submitted and unknown requests retain their holds for evidence-based resolution.
 
 Customer history is available through the scoped payout API and withdrawal screen, including terminal state and any posted journal reference. The Sandbox web and Telegram fixtures use the same screen.
+
+### Synthetic TRON USDT deposit
+
+Migration 015 adds immutable orders, claims, fixture events, finality observations, and review outcomes. A dedicated destination binds each order to the receipt beneficiary. The quote snapshots the named 1:1 Sandbox fixture and six decimal places. The treasury evidence role records independent synthetic observations using the OpenAPI evidence endpoint. The treasury reviewer processes customer claims through the review endpoint. Order review matches the network, transaction, log index, allowlisted contract, beneficiary, native amount, execution outcome and finality. A finalized observation can follow an unfinalized one without replacing the original event.
+
+The review transaction writes the external allocation, wallet journal, reviewer decision and outbox event together. The database uniquely constrains allocated network, TXID and event index. Exceptions retain the original claim and provider observation. The browser supports opening an order, filing a TXID and reading the status and journal reference in English web and Persian simulated Telegram sessions.
+
+Open crypto cases include chain reorganizations after credit, review of amended claims, and the remaining asset and network routes. Fixture observation time determines the late-receipt exception in this route. Provider receipt time and operator workflows must be completed for additional routes.

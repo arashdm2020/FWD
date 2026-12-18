@@ -7,6 +7,7 @@ import (
 )
 
 func (api API) manualTreasuryRoutes(mux *http.ServeMux) {
+	api.sandboxCryptoRoutes(mux)
 	mux.HandleFunc("GET /v1/treasury/payouts/policy", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
 		result, err := api.vouchers.PayoutPolicy(r.Context(), actor)
 		voucherResponse(w, result, err)

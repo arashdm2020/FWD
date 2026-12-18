@@ -189,6 +189,9 @@ func TestUpgradePayoutDispatchIntent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err = apply(ctx, db, versions[:14]); err != nil {
+		t.Fatal(err)
+	}
 	if err = Apply(ctx, db); err != nil {
 		t.Fatal(err)
 	}
