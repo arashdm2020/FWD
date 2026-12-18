@@ -99,4 +99,36 @@ func TestManualRialDeposit(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(t, delivered, int64(9825000))
+
+	draft, err := s.PreviewPayout(ctx, senderID, "pause-draft", "10", "SIM-PAUSE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop, err := s.ChangePayoutPolicy(ctx, testManager, 1, true, "Liquidity incident")
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayed, err := s.PreviewPayout(ctx, senderID, "pause-draft", "10", "SIM-PAUSE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, replayed.ID, draft.ID)
+	if _, err = s.PreviewPayout(ctx, senderID, "pause-draft", "11", "SIM-PAUSE"); !errors.Is(err, ErrConflict) {
+		t.Fatal(err)
+	}
+	if _, err = s.PreviewPayout(ctx, senderID, "pause-new", "10", "SIM-PAUSE"); !errors.Is(err, ErrRestricted) {
+		t.Fatal(err)
+	}
+	if _, err = s.ProgressPayout(ctx, senderID, draft.ID, "reserve"); !errors.Is(err, ErrRestricted) {
+		t.Fatal(err)
+	}
+	if _, err = s.ChangePayoutPolicy(ctx, testManager, stop.Version, false, "Personal override"); !errors.Is(err, ErrRestricted) {
+		t.Fatal(err)
+	}
+	if _, err = s.ChangePayoutPolicy(ctx, testReviewer, stop.Version, false, "Incident cleared"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.ProgressPayout(ctx, senderID, draft.ID, "reserve"); !errors.Is(err, ErrStale) {
+		t.Fatal(err)
+	}
 }

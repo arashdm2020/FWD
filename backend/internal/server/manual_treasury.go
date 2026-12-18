@@ -7,6 +7,27 @@ import (
 )
 
 func (api API) manualTreasuryRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/treasury/payouts/policy", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		result, err := api.vouchers.PayoutPolicy(r.Context(), actor)
+		voucherResponse(w, result, err)
+	}))
+	mux.HandleFunc("POST /v1/treasury/payouts/policy", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		var input struct {
+			Version int    `json:"version"`
+			Stopped *bool  `json:"stopped"`
+			Reason  string `json:"reason"`
+		}
+		if !decodeFinancial(w, r, &input) {
+			return
+		}
+		if input.Stopped == nil {
+			voucherResponse(w, nil, finance.ErrInvalid)
+			return
+		}
+		result, err := api.vouchers.ChangePayoutPolicy(r.Context(), actor, input.Version, *input.Stopped, input.Reason)
+		voucherResponse(w, result, err)
+	}))
+
 	mux.HandleFunc("POST /v1/treasury/identity", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
 		var input struct {
 			Country  string `json:"country"`

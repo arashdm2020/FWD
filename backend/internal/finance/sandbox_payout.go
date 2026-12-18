@@ -44,6 +44,22 @@ func (s VoucherStore) PreviewPayout(ctx context.Context, actor, key, value, dest
 		return SandboxPayout{}, err
 	}
 	defer tx.Rollback(ctx)
+	var existingID string
+	err = tx.QueryRow(ctx, `SELECT id::text FROM sandbox_payouts WHERE (environment,brand_id,buyer_id,request_key)=($1,$2,$3,$4)`,
+		s.Environment, s.Brand, actor, key).Scan(&existingID)
+	if err == nil {
+		p, err := readPayout(tx.QueryRow(ctx, payoutRead, s.Environment, s.Brand, existingID))
+		if err != nil {
+			return p, err
+		}
+		if p.Gross != decimal(gross) || p.Destination != destination {
+			return p, ErrConflict
+		}
+		return p, tx.Commit(ctx)
+	}
+	if err != pgx.ErrNoRows {
+		return SandboxPayout{}, err
+	}
 	if _, _, err = s.tier(ctx, tx, actor, s.now()); err != nil {
 		return SandboxPayout{}, err
 	}
@@ -51,23 +67,23 @@ func (s VoucherStore) PreviewPayout(ctx context.Context, actor, key, value, dest
 	if err != nil {
 		return SandboxPayout{}, err
 	}
-	var id string
-	_, err = tx.Exec(ctx, `INSERT INTO sandbox_payouts(environment,brand_id,buyer_id,request_key,destination,gross,fee,status,expires_at,policy_version)
- VALUES ($1,$2,$3,$4,$5,$6,$7,'preview',$8,$9) ON CONFLICT (environment,brand_id,buyer_id,request_key) DO NOTHING`,
-		s.Environment, s.Brand, actor, key, destination, gross, fee, s.now().Add(5*time.Minute), policy.version)
+	route, err := s.payoutPolicy(ctx, tx)
 	if err != nil {
 		return SandboxPayout{}, err
 	}
-	err = tx.QueryRow(ctx, `SELECT id::text FROM sandbox_payouts WHERE (environment,brand_id,buyer_id,request_key)=($1,$2,$3,$4)`, s.Environment, s.Brand, actor, key).Scan(&id)
+	if route.Stopped {
+		return SandboxPayout{}, ErrRestricted
+	}
+	var id string
+	err = tx.QueryRow(ctx, `INSERT INTO sandbox_payouts(environment,brand_id,buyer_id,request_key,destination,gross,fee,status,expires_at,policy_version,route_version)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,'preview',$8,$9,$10) RETURNING id::text`,
+		s.Environment, s.Brand, actor, key, destination, gross, fee, s.now().Add(5*time.Minute), policy.version, route.Version).Scan(&id)
 	if err != nil {
 		return SandboxPayout{}, err
 	}
 	p, err := readPayout(tx.QueryRow(ctx, payoutRead, s.Environment, s.Brand, id))
 	if err != nil {
 		return p, err
-	}
-	if p.Gross != decimal(gross) || p.Destination != destination {
-		return p, ErrConflict
 	}
 	return p, tx.Commit(ctx)
 }
@@ -92,9 +108,10 @@ func (s VoucherStore) ProgressPayout(ctx context.Context, actor, id, action stri
 	var buyer string
 	var hold, executor *string
 	var gross, fee int64
-	var version int
-	err = tx.QueryRow(ctx, `SELECT buyer_id::text,hold_id::text,executor::text,gross,fee,policy_version FROM sandbox_payouts
- WHERE (environment,brand_id,id)=($1,$2,$3)`, s.Environment, s.Brand, id).Scan(&buyer, &hold, &executor, &gross, &fee, &version)
+	var version, routeVersion int
+	var intent *string
+	err = tx.QueryRow(ctx, `SELECT buyer_id::text,hold_id::text,executor::text,gross,fee,policy_version,route_version,dispatch_intent::text FROM sandbox_payouts
+ WHERE (environment,brand_id,id)=($1,$2,$3)`, s.Environment, s.Brand, id).Scan(&buyer, &hold, &executor, &gross, &fee, &version, &routeVersion, &intent)
 	if err != nil {
 		return p, err
 	}
@@ -115,7 +132,14 @@ func (s VoucherStore) ProgressPayout(ctx context.Context, actor, id, action stri
 		if err != nil {
 			return p, err
 		}
-		if version != policy.version {
+		route, err := s.payoutPolicy(ctx, tx)
+		if err != nil {
+			return p, err
+		}
+		if route.Stopped {
+			return p, ErrRestricted
+		}
+		if version != policy.version || routeVersion != route.Version {
 			return p, ErrStale
 		}
 		tag, err := tx.Exec(ctx, `UPDATE sandbox_payout_inventory SET available=available-$3,held=held+$3
@@ -157,6 +181,14 @@ func (s VoucherStore) ProgressPayout(ctx context.Context, actor, id, action stri
 			return p, err
 		}
 		if action == "dispatch" {
+			route, err := s.payoutPolicy(ctx, tx)
+			if err != nil {
+				return p, err
+			}
+			if route.Stopped {
+				return p, ErrRestricted
+			}
+			intent = &id
 			if status != "reserved" || !now.Before(deadline) {
 				return p, ErrStale
 			}
@@ -171,14 +203,25 @@ func (s VoucherStore) ProgressPayout(ctx context.Context, actor, id, action stri
 		if err = s.treasuryRole(ctx, tx, actor, "reviewer"); err != nil {
 			return p, err
 		}
-		if executor == nil || *executor == actor || status != "unknown" && status != "submitted" {
+		if executor == nil || *executor == actor {
 			return p, ErrRestricted
 		}
-		status = "confirmed"
+		result := "confirmed"
 		if action == "evidence-failed" {
-			status = "failed_final"
+			result = "failed_final"
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO sandbox_payout_evidence VALUES ($1,$2,$3,$4,$5,$6)`, s.Environment, s.Brand, id, actor, status, now)
+		if status == result {
+			return p, nil
+		}
+		if status != "unknown" && status != "submitted" {
+			return p, ErrRestricted
+		}
+		status = result
+		if intent == nil || hold == nil {
+			return p, ErrStale
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO sandbox_payout_evidence(environment,brand_id,payout_id,observer_id,result,observed_at,provider_reference)
+ VALUES ($1,$2,$3,$4,$5,$6,$7)`, s.Environment, s.Brand, id, actor, status, now, "SIM-DISPATCH-"+*intent)
 		if err != nil {
 			return p, err
 		}
@@ -213,8 +256,8 @@ func (s VoucherStore) ProgressPayout(ctx context.Context, actor, id, action stri
 	default:
 		return p, ErrInvalid
 	}
-	_, err = tx.Exec(ctx, `UPDATE sandbox_payouts SET status=$4,expires_at=$5,hold_id=$6,executor=$7,reference=$8 WHERE (environment,brand_id,id)=($1,$2,$3)`,
-		s.Environment, s.Brand, id, status, deadline, hold, executor, p.Reference)
+	_, err = tx.Exec(ctx, `UPDATE sandbox_payouts SET status=$4,expires_at=$5,hold_id=$6,executor=$7,reference=$8,dispatch_intent=$9 WHERE (environment,brand_id,id)=($1,$2,$3)`,
+		s.Environment, s.Brand, id, status, deadline, hold, executor, p.Reference, intent)
 	if err != nil {
 		return p, err
 	}

@@ -2148,6 +2148,44 @@ paths:
           description: Scoped Sandbox result
         default:
           $ref: '#/components/responses/Error'
+  /v1/treasury/payouts/policy:
+    get:
+      operationId: sandboxPayoutPolicy
+      security:
+      - session: []
+      responses:
+        '200':
+          $ref: '#/components/responses/SandboxPayoutPolicy'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: changeSandboxPayoutPolicy
+      description: An executor may stop payouts. A different reviewer may resume them.
+      security:
+      - session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, stopped, reason]
+              properties:
+                version:
+                  type: integer
+                  minimum: 1
+                stopped:
+                  type: boolean
+                reason:
+                  type: string
+                  minLength: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/SandboxPayoutPolicy'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/treasury/payouts/preview:
     post:
       operationId: sandboxPayoutPreview
@@ -2996,6 +3034,26 @@ components:
       description: Must exactly match the configured local origin for state-changing requests.
       schema: { type: string }
   responses:
+    SandboxPayoutPolicy:
+      description: Current Sandbox payout policy
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version, stopped, reason, effectiveAt]
+            properties:
+              version:
+                type: integer
+              stopped:
+                type: boolean
+              actor:
+                type: string
+                format: uuid
+              reason:
+                type: string
+              effectiveAt:
+                type: string
+                format: date-time
     SessionStarted:
       description: Synthetic account session started for 20 minutes.
       headers:
