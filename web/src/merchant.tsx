@@ -142,7 +142,7 @@ export function MerchantPage() {
   const services = useRemote<Service[]>('merchant-console/services')
   const [chosen, setChosen] = useState('')
   return <>
-    <div className="page-heading"><h1>{t('merchantConsole')}</h1><p>{t('sandboxLedger')}</p></div>
+    <div className="page-heading"><h1>{t('merchantConsole')}</h1><Link to="/treasury-operations">{t('manualReview')}</Link><p>{t('sandboxLedger')}</p></div>
     <RemoteContent remote={services}>{(items) => {
       const current = items.find((item) => item.id === chosen) ?? items[0]
       return current ? <>

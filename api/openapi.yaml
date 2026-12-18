@@ -2063,8 +2063,1028 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+  /v1/treasury/deposits:
+    get:
+      operationId: manualDeposits
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Scoped Sandbox result
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ManualCardDeposit'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createManualDeposit
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Scoped Sandbox result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualCardDeposit'
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - rial
+              properties:
+                rial:
+                  type: string
+  /v1/treasury/operations:
+    get:
+      operationId: manualDepositQueue
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Scoped Sandbox result
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ManualCardDeposit'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: decideManualDeposit
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Scoped Sandbox result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualCardDeposit'
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - id
+              - action
+              - reason
+              properties:
+                id:
+                  type: string
+                action:
+                  type: string
+                reason:
+                  type: string
+  /v1/treasury/deposits/{id}/receipt:
+    get:
+      operationId: getManualCardReceipt
+      description: Receipt image for the owner or a scoped treasury operator.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Receipt image for the owner or a scoped treasury operator.
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: submitManualCardReceipt
+      description: Upload a PNG or JPEG no larger than 512 KiB. Buyer only.
+      security:
+      - session: []
+      responses:
+        '204':
+          description: Upload a PNG or JPEG no larger than 512 KiB. Buyer only.
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/Origin'
+      - in: header
+        name: Bank-Reference
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+  /v1/treasury/operations/bank-match:
+    post:
+      operationId: matchManualBankEvidence
+      description: Record independent bank evidence. Treasury evidence role only.
+      security:
+      - session: []
+      responses:
+        '204':
+          description: Record independent bank evidence. Treasury evidence role only.
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - id
+              - bankReference
+              - rial
+              - destinationCard
+              - reason
+              properties:
+                id:
+                  type: string
+                bankReference:
+                  type: string
+                rial:
+                  type: string
+                destinationCard:
+                  type: string
+                reason:
+                  type: string
+  /v1/treasury/reconciliation:
+    get:
+      operationId: manualRialPosition
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Scoped Sandbox result
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: runSandboxReconciliation
+      description: Persist an on-demand reconciliation report. Requires the Sandbox treasury reviewer role.
+      security:
+      - session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      responses:
+        '200':
+          description: Immutable report of current Sandbox discrepancies
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, checkedAt, findings]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  checkedAt:
+                    type: string
+                    format: date-time
+                  findings:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, reference]
+                      properties:
+                        kind:
+                          type: string
+                        reference:
+                          type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/treasury/crypto:
+    get:
+      operationId: sandboxCryptoOrders
+      description: List buyer-scoped crypto orders.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Sandbox result
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SandboxCryptoOrder'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createSandboxCryptoOrder
+      description: Quote a synthetic TRON USDT deposit.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Sandbox result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxCryptoOrder'
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - amount
+              properties:
+                amount:
+                  type: string
+  /v1/treasury/crypto/{id}/claim:
+    post:
+      operationId: claimSandboxCryptoOrder
+      description: Submit a TXID for an owned order.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Sandbox result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxCryptoOrder'
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - txid
+              properties:
+                txid:
+                  type: string
+                  pattern: ^[0-9a-fA-F]{64}$
+  /v1/treasury/crypto/reviews:
+    get:
+      operationId: sandboxCryptoReviewQueue
+      description: List submitted claims. Treasury reviewer only.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Sandbox result
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SandboxCryptoOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/treasury/crypto/{id}/review:
+    post:
+      operationId: reviewSandboxCryptoOrder
+      description: Review independent synthetic evidence and credit a matching finalized
+        receipt. Treasury reviewer only.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Sandbox result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxCryptoOrder'
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - in: query
+        name: attempt
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+        description: Review the observed claim version. A stale version returns a conflict.
+      - $ref: '#/components/parameters/Origin'
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/treasury/crypto/evidence:
+    post:
+      operationId: observeSandboxCryptoEvent
+      description: Import an independent TRON fixture event. Treasury evidence role
+        only.
+      security:
+      - session: []
+      responses:
+        '204':
+          description: Sandbox result
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SandboxChainEvent'
+  /v1/treasury/crypto/{id}/correction:
+    post:
+      operationId: correctSandboxCryptoClaim
+      description: Append a corrected TXID after a recorded exception. Buyer only.
+      security:
+      - session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - txid
+              - previousAttempt
+              properties:
+                txid:
+                  type: string
+                  pattern: ^[0-9a-fA-F]{64}$
+                previousAttempt:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: Sandbox result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxCryptoOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/treasury/crypto/evidence/orphan:
+    post:
+      operationId: recordSandboxCryptoOrphan
+      description: Record an orphaned TRON fixture event and isolate available credited
+        exposure. Treasury evidence role only.
+      security:
+      - session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - txid
+              - eventIndex
+              properties:
+                cycle:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                  default: 1
+                  description: Cycle of this chain event. Keep it fixed for retries; use the next cycle for a new orphan report after reinstatement.
+                txid:
+                  type: string
+                  pattern: ^[0-9a-fA-F]{64}$
+                eventIndex:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+      responses:
+        '204':
+          description: Sandbox result
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/treasury/crypto/evidence/reversal:
+    post:
+      operationId: reverseSandboxCryptoCredit
+      description: Reverse a fully held orphaned receipt through a corrective journal.
+        Treasury reviewer only.
+      security:
+      - session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - txid
+              - eventIndex
+              properties:
+                cycle:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                  default: 1
+                  description: Cycle of this chain event. Keep it fixed for retries; use the next cycle for a new orphan report after reinstatement.
+                txid:
+                  type: string
+                  pattern: ^[0-9a-fA-F]{64}$
+                eventIndex:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+      responses:
+        '200':
+          description: Sandbox result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - reference
+                properties:
+                  reference:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/treasury/crypto/recovery-funds:
+    post:
+      operationId: fundSandboxCryptoRecovery
+      description: Buyer consents to reserve the exact shortfall from their USD wallet.
+      security:
+      - session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - txid
+              - eventIndex
+              - amount
+              properties:
+                cycle:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                  default: 1
+                  description: Cycle of this chain event. Keep it fixed for retries; use the next cycle for a new orphan report after reinstatement.
+                txid:
+                  type: string
+                  pattern: ^[0-9a-fA-F]{64}$
+                eventIndex:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+                amount:
+                  type: string
+      responses:
+        '204':
+          description: Sandbox result
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/treasury/crypto/evidence/reinclusion:
+    post:
+      operationId: observeSandboxCryptoReinclusion
+      description: Evidence role records a finalized synthetic reinclusion of an orphaned
+        TRON event.
+      security:
+      - session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - txid
+              - eventIndex
+              - blockReference
+              properties:
+                cycle:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                  default: 1
+                  description: Cycle of this chain event. Keep it fixed for retries; use the next cycle for a new orphan report after reinstatement.
+                txid:
+                  type: string
+                  pattern: ^[0-9a-fA-F]{64}$
+                eventIndex:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+                blockReference:
+                  type: string
+                  pattern: ^SIM-[a-zA-Z0-9._-]+$
+      responses:
+        '204':
+          description: Sandbox result
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/treasury/crypto/evidence/reinstatement:
+    post:
+      operationId: reviewSandboxCryptoReinclusion
+      description: Independent reviewer approves reinclusion. A corrective journal reference
+        is returned when a reversal is compensated.
+      security:
+      - session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - txid
+              - eventIndex
+              properties:
+                cycle:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                  default: 1
+                  description: Cycle of this chain event. Keep it fixed for retries; use the next cycle for a new orphan report after reinstatement.
+                txid:
+                  type: string
+                  pattern: ^[0-9a-fA-F]{64}$
+                eventIndex:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+      responses:
+        '200':
+          description: Sandbox result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - reference
+                properties:
+                  reference:
+                    type: string
+                    nullable: true
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/treasury/payouts:
+    get:
+      operationId: sandboxPayoutHistory
+      description: Returns up to 100 Sandbox payouts for the authenticated buyer.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Buyer-scoped payout history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SandboxPayout'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/treasury/payouts/policy:
+    get:
+      operationId: sandboxPayoutPolicy
+      security:
+      - session: []
+      responses:
+        '200':
+          $ref: '#/components/responses/SandboxPayoutPolicy'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: changeSandboxPayoutPolicy
+      description: An executor may stop payouts. A different reviewer may resume them.
+      security:
+      - session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, stopped, reason]
+              properties:
+                version:
+                  type: integer
+                  minimum: 1
+                stopped:
+                  type: boolean
+                reason:
+                  type: string
+                  minLength: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/SandboxPayoutPolicy'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/treasury/payouts/queue:
+    get:
+      operationId: sandboxPayoutQueue
+      description: Open Sandbox payouts scoped to the treasury executor or reviewer.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Operational queue and the actor's permissions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [canDispatch, canReview, payouts]
+                properties:
+                  canDispatch: {type: boolean}
+                  canReview: {type: boolean}
+                  payouts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SandboxPayout'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/treasury/payouts/preview:
+    post:
+      operationId: sandboxPayoutPreview
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Scoped Sandbox result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxPayout'
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - amount
+              - destination
+              properties:
+                amount:
+                  type: string
+                destination:
+                  type: string
+  /v1/treasury/payouts/progress:
+    post:
+      operationId: sandboxPayoutProgress
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Scoped Sandbox result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxPayout'
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - id
+              - action
+              properties:
+                id:
+                  type: string
+                action:
+                  type: string
+  /v1/treasury/identity:
+    post:
+      operationId: sandboxIdentityRequest
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Scoped Sandbox result
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - country
+              - document
+              properties:
+                country:
+                  type: string
+                document:
+                  type: string
+  /v1/treasury/identity/decision:
+    post:
+      operationId: sandboxIdentityDecision
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Scoped Sandbox result
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - id
+              - decision
+              - reason
+              properties:
+                id:
+                  type: string
+                decision:
+                  type: string
+                reason:
+                  type: string
 components:
   schemas:
+    ManualCardDeposit:
+      type: object
+      required:
+      - id
+      - evidenceId
+      - rial
+      - toman
+      - usd
+      - rialPerUsd
+      - state
+      - expiresAt
+      properties:
+        id:
+          type: string
+        evidenceId:
+          type: string
+        rial:
+          type: string
+        toman:
+          type: string
+        usd:
+          type: string
+        rialPerUsd:
+          type: string
+        state:
+          type: string
+        expiresAt:
+          type: string
+        destinationCard:
+          type: string
+        receiptReference:
+          type: string
+        reason:
+          type: string
+        reference:
+          type: string
+    SandboxCryptoOrder:
+      type: object
+      required:
+      - attempt
+      - amount
+      - usd
+      - network
+      - contract
+      - destination
+      - quoteSource
+      - quoteVersion
+      - expiresAt
+      - id
+      - state
+      properties:
+        recoveryCycle:
+          type: integer
+          minimum: 1
+          description: Cycle to send with recovery funding consent.
+        recoveryEventIndex:
+          type: integer
+          minimum: 0
+        recoveryShortfall:
+          type: string
+        attempt:
+          type: integer
+          minimum: 0
+        amount:
+          type: string
+        usd:
+          type: string
+        network:
+          type: string
+        contract:
+          type: string
+        destination:
+          type: string
+        quoteSource:
+          type: string
+        quoteVersion:
+          type: integer
+        expiresAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+          - ordered
+          - under_review
+          - exception
+          - credited
+          - disputed
+          - reversed
+        txid:
+          type: string
+          pattern: ^[0-9a-fA-F]{64}$
+        reason:
+          type: string
+        reference:
+          type: string
+    SandboxChainEvent:
+      type: object
+      required:
+      - txid
+      - eventIndex
+      - contract
+      - beneficiary
+      - amount
+      - executed
+      - finalized
+      properties:
+        txid:
+          type: string
+          pattern: ^[0-9a-fA-F]{64}$
+        eventIndex:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        contract:
+          type: string
+        beneficiary:
+          type: string
+        amount:
+          type: string
+        executed:
+          type: boolean
+        finalized:
+          type: boolean
+    SandboxPayout:
+      type: object
+      required: [id, state, gross, fee, net, destination, expiresAt, policyVersion]
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [preview, pending_liquidity, reserved, submitting, submitted, unknown, confirmed, failed_final, cancelled, expired]
+        gross:
+          type: string
+        fee:
+          type: string
+        net:
+          type: string
+        destination:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        reference:
+          type: string
+          description: Posted journal reference for a confirmed payout.
+        policyVersion:
+          type: integer
+        payoutContract:
+          type: string
+          description: Synthetic TRC20 contract bound to the offline-signature quote.
+        sourceWallet:
+          type: string
+          description: Public address of the configured synthetic signing wallet.
+        asset:
+          type: string
+        network:
+          type: string
+        quoteAt:
+          type: string
+          format: date-time
+        quoteExpiresAt:
+          type: string
+          format: date-time
+        rate:
+          type: string
+        rateSource:
+          type: string
+        networkFeeAsset:
+          type: string
+        networkFeeEstimate:
+          type: string
+        networkFeeActual:
+          type: string
+        liquidityReason:
+          type: string
+          enum: [payout_asset, network_fee]
+        txHash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
     MerchantResult:
       type: object
       required:
@@ -2799,6 +3819,26 @@ components:
       description: Must exactly match the configured local origin for state-changing requests.
       schema: { type: string }
   responses:
+    SandboxPayoutPolicy:
+      description: Current Sandbox payout policy
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version, stopped, reason, effectiveAt]
+            properties:
+              version:
+                type: integer
+              stopped:
+                type: boolean
+              actor:
+                type: string
+                format: uuid
+              reason:
+                type: string
+              effectiveAt:
+                type: string
+                format: date-time
     SessionStarted:
       description: Synthetic account session started for 20 minutes.
       headers:

@@ -144,3 +144,84 @@ func TestUpgradeFromPhaseThree(t *testing.T) {
 		t.Fatalf("unexpected upgraded data: %d %d", openings, accounts)
 	}
 }
+
+func TestUpgradePayoutDispatchIntent(t *testing.T) {
+	url := os.Getenv("FWD_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("FWD_TEST_DATABASE_URL is required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	admin, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close()
+	if _, err = admin.Exec(ctx, "CREATE SCHEMA payout_controls_upgrade"); err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Exec(context.Background(), "DROP SCHEMA payout_controls_upgrade CASCADE")
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = "payout_controls_upgrade"
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = apply(ctx, db, versions[:8]); err != nil {
+		t.Fatal(err)
+	}
+	if Ready(ctx, db) {
+		t.Fatal("Phase 4 database reported current readiness")
+	}
+	if err = apply(ctx, db, versions[:11]); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	err = db.QueryRow(ctx, `INSERT INTO sandbox_payouts
+	    (environment,brand_id,buyer_id,request_key,destination,gross,fee,status,expires_at,executor,policy_version)
+	    SELECT environment,brand_id,user_id,'upgrade-check','SIM-TRON-FIXTURE',1000000,17500,
+	        'unknown',clock_timestamp(),user_id,1 FROM wallets
+	    WHERE environment='sandbox' AND brand_id='fwd' ORDER BY user_id LIMIT 1 RETURNING id::text`).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = apply(ctx, db, versions[:14]); err != nil {
+		t.Fatal(err)
+	}
+	if err = apply(ctx, db, versions[:17]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `
+ INSERT INTO sandbox_chain_events VALUES ('sandbox','fwd','TRON',repeat('a',64),0,'SIM-USDT-TRON','SIM-UPGRADE',1,true,true,
+   (SELECT buyer_id FROM sandbox_payouts WHERE id=$1),clock_timestamp());
+ `, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `INSERT INTO sandbox_chain_orphans SELECT environment,brand_id,network,txid,event_index,observer_id,observed_at,NULL,0 FROM sandbox_chain_events`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `INSERT INTO sandbox_chain_reinclusions SELECT environment,brand_id,network,txid,event_index,observer_id,'SIM-OLD-EVIDENCE',recorded_at FROM sandbox_chain_orphans`); err != nil {
+		t.Fatal(err)
+	}
+	if err = Apply(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	var cycle int
+	if err = db.QueryRow(ctx, `SELECT cycle FROM sandbox_chain_reinclusions WHERE block_reference='SIM-OLD-EVIDENCE'`).Scan(&cycle); err != nil || cycle != 1 {
+		t.Fatalf("migration did not preserve existing evidence as cycle one: %d %v", cycle, err)
+	}
+	var intent, status string
+	var routeVersion int
+	err = db.QueryRow(ctx, `SELECT dispatch_intent::text,status,route_version FROM sandbox_payouts WHERE id=$1`, id).
+		Scan(&intent, &status, &routeVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if intent != id || status != "unknown" || routeVersion != 1 || !Ready(ctx, db) {
+		t.Fatalf("unexpected migrated payout: %s %s %d", intent, status, routeVersion)
+	}
+}

@@ -1,3 +1,6 @@
+import { SandboxCrypto } from './sandboxCrypto'
+import { SandboxPayout, SandboxPayoutOperations } from './sandboxPayout'
+import { ManualTreasury } from './manualTreasury'
 import { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router'
@@ -147,6 +150,9 @@ function App() {
             <Route path="activity" element={<Activity actor={profile.id} />} />
             <Route path="activity/:ref" element={<TransferReceipt />} />
             <Route path="checkout/:order" element={<CheckoutPage />} />
+            <Route path="withdrawals" element={<SandboxPayout />} />
+            <Route path="deposits" element={<><ManualTreasury /><SandboxCrypto /></>} />
+            <Route path="treasury-operations" element={<><ManualTreasury operator /><SandboxPayoutOperations /></>} />
             <Route path="merchant" element={<MerchantPage />} />
             <Route path="send" element={<Send key={profile.id} actor={profile.id} />} />
             <Route path="profile" element={<><ProfilePage profile={profile} signOut={signOut} busy={busy} /><ProfileExtras /></>} />
@@ -168,6 +174,8 @@ function Home({ actor }: { actor: string }) {
   return <>
     <div className="page-heading"><h1>{t('home')}</h1><p>{t('sandboxLedger')}</p></div>
     <Wallet />
+    <Link className="secondary action-link" to="/withdrawals">{t('sandboxWithdrawal')}</Link>
+    <Link className="secondary action-link" to="/deposits">{t('manualDeposit')}</Link>
     <section className="panel" aria-labelledby="actions">
       <h2 id="actions">{t('actions')}</h2>
       <div className="quick-actions"><Link className="primary action-link" to="/send">{t('send')}</Link>

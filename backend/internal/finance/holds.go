@@ -38,6 +38,16 @@ func (s Store) reserve(ctx context.Context, actor, currency string, amount int64
 	}
 	defer tx.Rollback(ctx)
 
+	result, err := s.reserveInTx(ctx, tx, actor, currency, amount, limit)
+	if err != nil {
+		return "", err
+	}
+	return result, tx.Commit(ctx)
+}
+
+func (s Store) reserveInTx(ctx context.Context, tx pgx.Tx, actor, currency string, amount int64, limit *quota) (string, error) {
+	var err error
+
 	var account string
 	var available int64
 	var verified bool
@@ -93,7 +103,7 @@ func (s Store) reserve(ctx context.Context, actor, currency string, amount int64
 	if err != nil {
 		return "", err
 	}
-	return id, tx.Commit(ctx)
+	return id, nil
 }
 
 func (p policy) quotaLimit(q quota, verified bool) (int64, error) {
@@ -148,6 +158,16 @@ func (s Store) resolveHold(ctx context.Context, actor, id, creditAccount string)
 		return "", err
 	}
 	defer tx.Rollback(ctx)
+
+	result, err := s.resolveHoldInTx(ctx, tx, actor, id, creditAccount)
+	if err != nil {
+		return "", err
+	}
+	return result, tx.Commit(ctx)
+}
+
+func (s Store) resolveHoldInTx(ctx context.Context, tx pgx.Tx, actor, id, creditAccount string) (string, error) {
+	var err error
 
 	var account, currency, status string
 	var amount int64
@@ -216,5 +236,5 @@ func (s Store) resolveHold(ctx context.Context, actor, id, creditAccount string)
 		s.Environment, s.Brand, id, state, captured); err != nil {
 		return "", err
 	}
-	return ref, tx.Commit(ctx)
+	return ref, nil
 }
