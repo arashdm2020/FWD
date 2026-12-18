@@ -11,6 +11,7 @@
 | Daily and on-demand reconciliation | Migration 013 and `TestManualRialDeposit` verify immutable reports, reviewer authorization, the Istanbul day boundary, and payout inventory drift. |
 | §40–43 acceptance | Evidence in `TestManualRialDeposit`, `TestMerchantSandbox`, `TestFinancialIntegration`, and `TestUpgradePayoutDispatchIntent`. Simultaneous manual receipt approval, two USD 80 reservations with USD 100 route inventory, expired quotes, held principal during unknown outcomes, original quota attribution, and Sandbox isolation have targeted coverage. |
 | Open Sandbox gates | Deterministic crypto/gateway/card provider flows, multiple events per TXID, shared bank settlement, native gas expense and multi-asset reservation, full role separation and operator UX, comprehensive reconciliation with correction tracking and complete OpenAPI parity. |
+| Browser smoke | Chromium exercised English web sign-in at 1280px and simulated Telegram sign-in in Persian RTL at 360px. Both verified withdrawal preview, reserve, cancel, and no horizontal overflow. Unimplemented provider and operator paths remain open. |
 | WP7 release gates | Live route and market approvals, key custody, production access, incident exercises including point-in-time recovery, audit, and operating evidence remain outside Sandbox acceptance. |
 
 ## Local verification of payout controls
