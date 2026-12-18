@@ -2777,6 +2777,29 @@ paths:
           $ref: '#/components/responses/SandboxPayoutPolicy'
         default:
           $ref: '#/components/responses/Error'
+  /v1/treasury/payouts/queue:
+    get:
+      operationId: sandboxPayoutQueue
+      description: Open Sandbox payouts scoped to the treasury executor or reviewer.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Operational queue and the actor's permissions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [canDispatch, canReview, payouts]
+                properties:
+                  canDispatch: {type: boolean}
+                  canReview: {type: boolean}
+                  payouts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SandboxPayout'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/treasury/payouts/preview:
     post:
       operationId: sandboxPayoutPreview

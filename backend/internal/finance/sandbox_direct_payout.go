@@ -30,8 +30,11 @@ type SandboxPayoutRateSource interface {
 type sandboxFixedPayoutRate struct{}
 
 func (sandboxFixedPayoutRate) Rate(_ context.Context, asset, currency string) (string, string, error) {
-	if asset != "SIM-USDT" || currency != "USD" {
+	if (asset != "SIM-USDT" && asset != "SIM-TRX") || currency != "USD" {
 		return "", "", ErrPolicy
+	}
+	if asset == "SIM-TRX" {
+		return "1:1", "sandbox-fixed-trx-usd", nil
 	}
 	return "1:1", "sandbox-fixed-usdt-usd", nil
 }

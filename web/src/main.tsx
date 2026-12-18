@@ -1,5 +1,5 @@
 import { SandboxCrypto } from './sandboxCrypto'
-import { SandboxPayout } from './sandboxPayout'
+import { SandboxPayout, SandboxPayoutOperations } from './sandboxPayout'
 import { ManualTreasury } from './manualTreasury'
 import { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -152,7 +152,7 @@ function App() {
             <Route path="checkout/:order" element={<CheckoutPage />} />
             <Route path="withdrawals" element={<SandboxPayout />} />
             <Route path="deposits" element={<><ManualTreasury /><SandboxCrypto /></>} />
-            <Route path="treasury-operations" element={<ManualTreasury operator />} />
+            <Route path="treasury-operations" element={<><ManualTreasury operator /><SandboxPayoutOperations /></>} />
             <Route path="merchant" element={<MerchantPage />} />
             <Route path="send" element={<Send key={profile.id} actor={profile.id} />} />
             <Route path="profile" element={<><ProfilePage profile={profile} signOut={signOut} busy={busy} /><ProfileExtras /></>} />

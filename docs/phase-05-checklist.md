@@ -72,6 +72,85 @@ The Sandbox node records independent receipts keyed by transaction hash. The ser
 
 The node and quote interfaces are the integration boundaries for owner-supplied RPC and rate configuration. The in-process node uses fixture receipts only.
 
-Migration 021 binds the optional offline TRON protocol mode to its token contract at quote time. Configure `FWD_SANDBOX_TRON_OFFLINE_SIGNING_KEY_FILE`, `FWD_SANDBOX_PAYOUT_WALLET` and `FWD_SANDBOX_TRON_TOKEN_CONTRACT` with synthetic fixtures. The mode builds a TRC20 transfer with synthetic TAPOS and deliberately historical timestamps, hashes protobuf raw data, signs with secp256k1, and verifies the recovered sender before recording a fixture receipt. TronWeb 6.2.0 offline vectors cover the TRX and TRC20 codecs. TRX native transfer is codec-only; the current integrated payout route is still USDT/TRON.
+Migration 021 binds the optional offline TRON protocol mode to its token contract at quote time. Configure `FWD_SANDBOX_TRON_OFFLINE_SIGNING_KEY_FILE`, `FWD_SANDBOX_PAYOUT_WALLET` and `FWD_SANDBOX_TRON_TOKEN_CONTRACT` with synthetic fixtures. The mode builds a TRC20 transfer with synthetic TAPOS and deliberately historical timestamps, hashes protobuf raw data, signs with secp256k1, and verifies the recovered sender before recording a fixture receipt. TronWeb 6.2.0 offline vectors cover the TRX and TRC20 codecs. The Sandbox route can be configured as native TRX or USDT/TRON. Native TRX uses one inventory row for both principal and network expense. Its acceptance test covers principal-only inventory, combined funded inventory and receipt settlement.
 
-Owner wiring remains open. A live TRON node adapter requires an owner-provided endpoint, server-side authentication reference, network identity, current TAPOS reference, verified asset contract, fee estimation and hash-based receipt lookup. The owner rate adapter requires the URL and credential reference plus the exact quote format, asset/currency pair, source, timestamp, expiry and rate units. Until supplied, the existing node and quote contracts use only local fixtures. Additional wallet/asset routes, native TRX payout inventory accounting and non-parity conversion remain open.
+Owner wiring remains open. A live TRON node adapter requires an owner-provided endpoint, server-side authentication reference, network identity, current TAPOS reference, verified asset contract, fee estimation and hash-based receipt lookup. The owner rate adapter requires the URL and credential reference plus the exact quote format, asset/currency pair, source, timestamp, expiry and rate units. Until supplied, the existing node and quote contracts use only local fixtures. Additional wallet and asset routes beyond TRON and non-parity conversion remain open.
+
+### VPS acceptance handoff
+
+| Item | Status |
+| --- | --- |
+| Native TRX, shared fee inventory, scoped payout queue, and native inventory reconciliation | Implemented. Compile, migrations, tests, build and browser acceptance are pending VPS. |
+| Additional wallet and asset networks, complete corrective discrepancy workflow, and full operator-role and Telegram acceptance | Open. The existing simulated Telegram shares the customer journey; verify it on the VPS. |
+| Owner RPC and owner rates | Owner dependencies. Supply RPC URL, chain identity, TAPOS, receipt and fee contracts, and secure auth reference. Supply rate URL, quote contract, asset units, expiry and auth reference. Sandbox owner mode fails closed when the URLs are missing or the live adapters are unavailable. |
+| Iranian receipts | Manual card-to-card remains active. Automatic Phonatic and the Iranian gateway remain deferred pending provider approval. Visa and Mastercard remain deferred by owner. |
+
+Prior offline signing and direct-payout evidence applies to `b5cf816d1ae1b2a5ceab76bd2ed94152907c82c4`. Prior Section 44 and backup evidence remains associated with the SHA recorded above. This handoff did not execute builds, tests, browser checks, Section 44 or restore.
+
+#### Install, configure and run acceptance
+
+Install Git, Docker Engine with Compose v2, Go 1.25.5, Node 24.24.0 with npm, curl and PostgreSQL 17 client tools. Use an authenticated Git session and a separate checkout. Compare the checked-out SHA with PR #5 before migration.
+
+```sh
+git clone --branch feature/phase-05-treasury-operations https://github.com/arashdm2020/FWD.git fwd-acceptance
+cd fwd-acceptance
+git rev-parse HEAD
+go version
+node --version
+docker compose version
+umask 077
+export FWD_ENV=sandbox FWD_FIXTURE_AUTH=true FWD_ORIGIN=http://localhost:8080
+export FWD_PAYOUT_MODE=sandbox FWD_DISABLE_PAYOUT_DISPATCH=true
+docker run -d --name fwd-acceptance-db -p 127.0.0.1:55439:5432 \
+  -e POSTGRES_DB=fwd -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17.6-alpine
+export FWD_TEST_DATABASE_URL='postgres://postgres@127.0.0.1:55439/fwd?sslmode=disable'
+export DATABASE_URL="$FWD_TEST_DATABASE_URL"
+until pg_isready -d "$DATABASE_URL"; do sleep 1; done
+go run ./backend/cmd/api migrate
+go test -count=1 -v -run '^TestSection44$' ./backend/internal/finance
+go test -count=1 ./...
+npm --prefix web ci
+npm --prefix web run typecheck
+npm --prefix web run build
+go build -o /tmp/fwd-vps-api ./backend/cmd/api
+```
+
+The loopback-only database uses disposable data. Keep any credentials or keys supplied by the owner outside the checkout and terminal logs. The dispatch switch applies to the running API; direct-payout integration tests bring their own in-process node with synthetic input. Confirm Section 44 wallets USD 19.988120 and USD 20.000000, vouchers USD 39.60 and USD 9.60, merchant treasury zero, and equation USD 100.450000 = USD 89.188120 + USD 1.436880 + USD 9.825000. Reconcile route inventory separately.
+
+Run the API and frontend on loopback in separate terminals. Tunnel loopback over SSH for browser access.
+
+```sh
+export FWD_VOUCHER_KEY_FILE="$HOME/.local/state/fwd-acceptance/sandbox.key"
+install -d -m 700 "$(dirname "$FWD_VOUCHER_KEY_FILE")"
+FWD_ADDR=127.0.0.1:8081 /tmp/fwd-vps-api
+# Another terminal, from the checkout:
+(cd web && ./node_modules/.bin/vite preview --host 127.0.0.1 --port 8080)
+# Once both are serving:
+FWD_ORIGIN=http://localhost:8080 sh scripts/finance-smoke.sh
+```
+
+Use the English desktop web fixture and Persian simulated Telegram fixture at 360 px. Check manual IRR order/receipt/approval, quote and withdrawal history, payout queue permissions, and reconciliation findings. For a fully isolated operator demonstration, provision a separate synthetic Sandbox with a mode-0600 32-byte seed, the matching synthetic wallet and `FWD_SANDBOX_TRON_PAYOUT_ASSET=SIM-TRX` or `SIM-USDT`; set the synthetic contract for USDT only. Keep the owner adapters off. Record evidence and the exact SHA.
+
+#### Restore drill with dispatch disabled
+
+In a disposable source Sandbox, issue an active voucher and complete a fixture payout. Record the voucher ID and payout reference without writing voucher contents or signing keys into logs. Stop the source API and archive the source database while preserving it. Use a separate destination instance.
+
+```sh
+umask 077
+export FWD_DISABLE_PAYOUT_DISPATCH=true
+drill="$(mktemp -d)"
+pg_dump --format=custom "$DATABASE_URL" >"$drill/fwd.dump"
+install -m 600 "$FWD_VOUCHER_KEY_FILE" "$drill/sandbox.key"
+docker run -d --name fwd-restore-db -p 127.0.0.1:55440:5432 \
+  -e POSTGRES_DB=fwd_restore -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17.6-alpine
+restored='postgres://postgres@127.0.0.1:55440/fwd_restore?sslmode=disable'
+until pg_isready -d "$restored"; do sleep 1; done
+pg_restore --exit-on-error --dbname="$restored" "$drill/fwd.dump"
+for table in journals ledger_accounts ledger_entries sandbox_payouts sandbox_payout_inventory sandbox_payout_evidence; do
+  psql -At "$DATABASE_URL" -c "SELECT to_jsonb(t) FROM $table t ORDER BY 1" | sha256sum
+  psql -At "$restored" -c "SELECT to_jsonb(t) FROM $table t ORDER BY 1" | sha256sum
+done
+DATABASE_URL="$restored" FWD_VOUCHER_KEY_FILE="$drill/sandbox.key" FWD_ADDR=127.0.0.1:8081 /tmp/fwd-vps-api
+```
+
+Compare each fingerprint pair, open the active voucher using the restored key, and replay the authorized payout confirmation. Require the original payout reference and matching fingerprints before and after replay. Keep archive and key private. Record the verdict and SHA in the PR.

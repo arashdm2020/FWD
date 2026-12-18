@@ -50,10 +50,20 @@ func (s VoucherStore) reconcileSandbox(ctx context.Context, actor *string) (Sand
 
 	var encoded []byte
 	err = tx.QueryRow(ctx, `
-WITH payout_totals AS (
- SELECT coalesce(sum(gross-fee) FILTER (WHERE status IN ('reserved','submitting','submitted','unknown')),0) AS held,
-        coalesce(sum(gross-fee) FILTER (WHERE status='confirmed'),0) AS delivered
+WITH payout_movements AS (
+ SELECT COALESCE(payout_asset,'SIM-USDT') AS asset,
+        CASE WHEN status IN ('reserved','submitting','submitted','unknown') THEN gross-fee ELSE 0 END AS held,
+        CASE WHEN status='confirmed' THEN gross-fee ELSE 0 END AS delivered
  FROM sandbox_payouts WHERE (environment,brand_id)=($1,$2)
+ UNION ALL
+ SELECT fee_asset,
+        CASE WHEN status IN ('reserved','submitting','submitted','unknown') THEN network_fee_estimate ELSE 0 END,
+        COALESCE(network_fee_actual,0)
+ FROM sandbox_payouts WHERE (environment,brand_id)=($1,$2) AND network_fee_estimate IS NOT NULL
+), payout_totals AS (
+ SELECT supported.asset, COALESCE(sum(m.held),0) AS held, COALESCE(sum(m.delivered),0) AS delivered
+ FROM (VALUES ('SIM-USDT'),('SIM-TRX')) supported(asset)
+ LEFT JOIN payout_movements m USING(asset) GROUP BY supported.asset
 ), findings AS (
  SELECT 'ledger_balance_drift' AS kind, a.id::text AS reference
  FROM ledger_accounts a
@@ -63,9 +73,9 @@ WITH payout_totals AS (
  GROUP BY a.id,a.balance
  HAVING a.balance<>coalesce(sum(CASE e.side WHEN 'credit' THEN e.amount ELSE -e.amount END) FILTER (WHERE j.posted),0)
  UNION ALL
- SELECT 'payout_inventory_drift', 'SIM-USDT/TRON'
+ SELECT 'payout_inventory_drift', t.asset || '/TRON'
  FROM payout_totals t LEFT JOIN sandbox_payout_inventory i
-   ON (i.environment,i.brand_id,i.asset,i.network)=($1,$2,'SIM-USDT','TRON')
+   ON (i.environment,i.brand_id,i.asset,i.network)=($1,$2,t.asset,'TRON')
  WHERE i.held IS DISTINCT FROM t.held OR i.delivered IS DISTINCT FROM t.delivered
  UNION ALL
  SELECT 'expired_payout_reservation', id::text

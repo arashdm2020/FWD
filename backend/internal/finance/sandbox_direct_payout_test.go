@@ -161,6 +161,59 @@ func TestSandboxDirectPayout(t *testing.T) {
 	check(t, tronConfirmed.State, "confirmed")
 	check(t, *tronConfirmed.TxHash, *submitted.TxHash)
 
+	s.DirectPayout, err = LoadSandboxNativeTronPayout(s.Store, tronWallet, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previewNative := func(key string) SandboxPayout {
+		t.Helper()
+		w, err := s.PreviewPayout(ctx, senderID, key, "10", "SIM-412222222222222222222222222222222222222222")
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, w.Asset, "SIM-TRX")
+		if w.PayoutContract != nil {
+			t.Fatal("native payout has a token contract")
+		}
+		return w
+	}
+	if _, err = db.Exec(ctx, `UPDATE sandbox_payout_inventory SET available=9825000 WHERE asset='SIM-TRX' AND network='TRON'`); err != nil {
+		t.Fatal(err)
+	}
+	short := step(senderID, previewNative("native-gas-short").ID, "reserve")
+	check(t, *short.LiquidityReason, "network_fee")
+	if err = db.QueryRow(ctx, `SELECT available,held FROM sandbox_payout_inventory WHERE asset='SIM-TRX' AND network='TRON'`).Scan(&available, &held); err != nil {
+		t.Fatal(err)
+	}
+	check(t, available, int64(9825000))
+	check(t, held, int64(0))
+	if _, err = db.Exec(ctx, `UPDATE sandbox_payout_inventory SET available=9830000 WHERE asset='SIM-TRX' AND network='TRON'`); err != nil {
+		t.Fatal(err)
+	}
+	native := previewNative("native-wire")
+	step(senderID, native.ID, "reserve")
+	if _, err = s.PayoutQueue(ctx, senderID); !errors.Is(err, ErrRestricted) {
+		t.Fatal(err)
+	}
+	queue, err := s.PayoutQueue(ctx, testManager)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, queue.CanDispatch, true)
+	check(t, len(queue.Payouts), 1)
+	s.DispatchDisabled = true
+	if _, err = s.ProgressPayout(ctx, testManager, native.ID, "dispatch"); !errors.Is(err, ErrRestricted) {
+		t.Fatal(err)
+	}
+	s.DispatchDisabled = false
+	check(t, step(testManager, native.ID, "dispatch").State, "submitted")
+	check(t, step(testReviewer, native.ID, "evidence-confirmed").State, "confirmed")
+	if err = db.QueryRow(ctx, `SELECT available,held FROM sandbox_payout_inventory WHERE asset='SIM-TRX' AND network='TRON'`).Scan(&available, &held); err != nil {
+		t.Fatal(err)
+	}
+	check(t, available, int64(4000))
+	check(t, held, int64(0))
+
 }
 
 type timeoutSandboxNode struct {

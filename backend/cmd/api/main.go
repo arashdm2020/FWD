@@ -31,6 +31,17 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	// Live provider configuration is explicit and fail-closed in this build.
+	switch os.Getenv("FWD_PAYOUT_MODE") {
+	case "", "sandbox":
+	case "owner":
+		if os.Getenv("FWD_OWNER_PAYOUT_RPC_URL") == "" || os.Getenv("FWD_OWNER_RATE_API_URL") == "" {
+			return errors.New("owner payout mode requires RPC and rate API configuration")
+		}
+		return errors.New("owner payout adapters are not enabled in the Sandbox build")
+	default:
+		return errors.New("invalid payout mode")
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	startup, stopStartup := context.WithTimeout(ctx, 20*time.Second)
@@ -58,11 +69,24 @@ func run() error {
 		return errors.New("could not initialize Sandbox voucher keys")
 	}
 	vouchers := finance.VoucherStore{Store: finance.Store{DB: db, Scope: identity.Scope{Environment: config.Environment, Brand: "fwd"}}, Keys: keys}
+	vouchers.DispatchDisabled = os.Getenv("FWD_DISABLE_PAYOUT_DISPATCH") == "true"
 	if keyFile := os.Getenv("FWD_SANDBOX_TRON_OFFLINE_SIGNING_KEY_FILE"); keyFile != "" {
 		if os.Getenv("FWD_SANDBOX_PAYOUT_SIGNING_KEY_FILE") != "" {
 			return errors.New("select one Sandbox signing mode")
 		}
-		vouchers.DirectPayout, err = finance.LoadSandboxTronPayout(vouchers.Store, os.Getenv("FWD_SANDBOX_PAYOUT_WALLET"), os.Getenv("FWD_SANDBOX_TRON_TOKEN_CONTRACT"), keyFile)
+		wallet := os.Getenv("FWD_SANDBOX_PAYOUT_WALLET")
+		switch os.Getenv("FWD_SANDBOX_TRON_PAYOUT_ASSET") {
+		case "", "SIM-USDT":
+			vouchers.DirectPayout, err = finance.LoadSandboxTronPayout(vouchers.Store, wallet, os.Getenv("FWD_SANDBOX_TRON_TOKEN_CONTRACT"), keyFile)
+		case "SIM-TRX":
+			if os.Getenv("FWD_SANDBOX_TRON_TOKEN_CONTRACT") != "" {
+				return errors.New("native TRX payout does not accept a token contract")
+			}
+			vouchers.DirectPayout, err = finance.LoadSandboxNativeTronPayout(vouchers.Store, wallet, keyFile)
+		default:
+			return errors.New("unsupported Sandbox TRON payout asset")
+		}
+
 		if err != nil {
 			return errors.New("invalid offline TRON signing configuration")
 		}

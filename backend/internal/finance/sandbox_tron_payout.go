@@ -27,17 +27,30 @@ func parseSandboxTronAddress(value string) (tronoffline.Address, error) {
 }
 
 func LoadSandboxTronPayout(store Store, wallet, contract, keyFile string) (*SandboxDirectPayout, error) {
-	if store.Environment != "sandbox" || !strings.HasPrefix(wallet, "SIM-TRON-") || !strings.HasPrefix(contract, "SIM-") {
+	return loadSandboxTronPayout(store, wallet, contract, keyFile, false)
+}
+
+func LoadSandboxNativeTronPayout(store Store, wallet, keyFile string) (*SandboxDirectPayout, error) {
+	return loadSandboxTronPayout(store, wallet, "", keyFile, true)
+}
+
+func loadSandboxTronPayout(store Store, wallet, contract, keyFile string, native bool) (*SandboxDirectPayout, error) {
+
+	if store.Environment != "sandbox" || !strings.HasPrefix(wallet, "SIM-TRON-") || (!native && !strings.HasPrefix(contract, "SIM-")) {
 		return nil, ErrPolicy
 	}
 	owner, err := parseSandboxTronAddress(strings.TrimPrefix(wallet, "SIM-TRON-"))
 	if err != nil {
 		return nil, ErrPolicy
 	}
-	token, err := parseSandboxTronAddress(strings.TrimPrefix(contract, "SIM-"))
-	if err != nil {
-		return nil, ErrPolicy
+	var token tronoffline.Address
+	if !native {
+		token, err = parseSandboxTronAddress(strings.TrimPrefix(contract, "SIM-"))
+		if err != nil {
+			return nil, ErrPolicy
+		}
 	}
+
 	seed, err := loadSandboxSigningSeed(keyFile)
 	if err != nil {
 		return nil, err
@@ -70,9 +83,14 @@ func (s *sandboxTronSigner) sign(id, destination string, net int64) (string, []b
 	// Fixture-only TAPOS and expired timestamps, deterministically bound to the
 	// durable intent. Real node data must replace these before live broadcast.
 	block := sha256.Sum256([]byte("FWD-SANDBOX-TAPOS|" + id))
-	tx, err := tronoffline.SignTRC20(s.seed, s.owner, recipient, s.token, amount, tronoffline.Reference{
-		Height: binary.BigEndian.Uint64(block[:8]), BlockID: block, Timestamp: 1700000000000, Expiration: 1700000060000,
-	}, sandboxNetworkFeeEstimate)
+	ref := tronoffline.Reference{Height: binary.BigEndian.Uint64(block[:8]), BlockID: block, Timestamp: 1700000000000, Expiration: 1700000060000}
+	var tx tronoffline.SignedTransaction
+	if s.token == (tronoffline.Address{}) {
+		tx, err = tronoffline.SignTRX(s.seed, s.owner, recipient, net, ref)
+	} else {
+		tx, err = tronoffline.SignTRC20(s.seed, s.owner, recipient, s.token, amount, ref, sandboxNetworkFeeEstimate)
+	}
+
 	if err != nil {
 		return "", nil, nil, ErrPolicy
 	}
@@ -97,18 +115,25 @@ func (n sandboxOfflineTronNode) Broadcast(ctx context.Context, hash string, raw,
 }
 
 func (d *SandboxDirectPayout) contract() string {
-	if d.tron == nil {
+	if d.tron == nil || d.asset() == "SIM-TRX" {
 		return ""
 	}
 	return "SIM-" + hex.EncodeToString(d.tron.token[:])
 }
 
 func (d *SandboxDirectPayout) matches(p SandboxPayout) bool {
-	if p.SourceWallet == nil || *p.SourceWallet != d.wallet {
+	if p.SourceWallet == nil || *p.SourceWallet != d.wallet || p.Asset != d.asset() {
 		return false
 	}
 	if p.PayoutContract == nil {
-		return d.tron == nil
+		return d.contract() == ""
 	}
 	return *p.PayoutContract == d.contract()
+}
+
+func (d *SandboxDirectPayout) asset() string {
+	if d.tron != nil && d.tron.token == (tronoffline.Address{}) {
+		return "SIM-TRX"
+	}
+	return "SIM-USDT"
 }

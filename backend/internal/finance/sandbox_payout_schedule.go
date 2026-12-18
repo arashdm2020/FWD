@@ -42,3 +42,39 @@ func (s VoucherStore) RunDuePayouts(ctx context.Context) error {
 	}
 	return nil
 }
+
+// SandboxPayoutQueue lists only operational payouts in the actor's brand.
+type SandboxPayoutQueue struct {
+	CanDispatch bool            `json:"canDispatch"`
+	CanReview   bool            `json:"canReview"`
+	Payouts     []SandboxPayout `json:"payouts"`
+}
+
+func (s VoucherStore) PayoutQueue(ctx context.Context, actor string) (SandboxPayoutQueue, error) {
+	var queue SandboxPayoutQueue
+	tx, err := s.begin(ctx)
+	if err != nil {
+		return queue, err
+	}
+	defer tx.Rollback(ctx)
+	err = tx.QueryRow(ctx, `SELECT
+ EXISTS(SELECT FROM sandbox_treasury_roles WHERE (environment,brand_id,user_id,role)=($1,$2,$3,'executor')),
+ EXISTS(SELECT FROM sandbox_treasury_roles WHERE (environment,brand_id,user_id,role)=($1,$2,$3,'reviewer'))`,
+		s.Environment, s.Brand, actor).Scan(&queue.CanDispatch, &queue.CanReview)
+	if err != nil {
+		return queue, err
+	}
+	if !queue.CanDispatch && !queue.CanReview {
+		return queue, ErrRestricted
+	}
+	rows, err := tx.Query(ctx, payoutSelect+` WHERE (environment,brand_id)=($1,$2)
+ AND status IN ('reserved','submitting','submitted','unknown') ORDER BY expires_at,id LIMIT 100`, s.Environment, s.Brand)
+	if err != nil {
+		return queue, err
+	}
+	queue.Payouts, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (SandboxPayout, error) { return readPayout(row) })
+	if queue.Payouts == nil {
+		queue.Payouts = []SandboxPayout{}
+	}
+	return queue, err
+}

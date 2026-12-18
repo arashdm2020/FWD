@@ -103,11 +103,13 @@ func (s VoucherStore) PreviewPayout(ctx context.Context, actor, key, value, dest
 		return SandboxPayout{}, ErrRestricted
 	}
 	now := s.now()
-	var source, rate, rateSource, contract *string
+	var source, rate, rateSource, contract, asset *string
 	var estimated *int64
 	var quotedAt *time.Time
 	if s.DirectPayout != nil {
-		quotedRate, quotedSource, err := s.DirectPayout.rates.Rate(ctx, "SIM-USDT", "USD")
+		assetCode := s.DirectPayout.asset()
+		asset = &assetCode
+		quotedRate, quotedSource, err := s.DirectPayout.rates.Rate(ctx, assetCode, "USD")
 		if err != nil {
 			return SandboxPayout{}, err
 		}
@@ -117,8 +119,9 @@ func (s VoucherStore) PreviewPayout(ctx context.Context, actor, key, value, dest
 		}
 		rate, rateSource = &quotedRate, &quotedSource
 		if s.DirectPayout.tron != nil {
-			value := s.DirectPayout.contract()
-			contract = &value
+			if value := s.DirectPayout.contract(); value != "" {
+				contract = &value
+			}
 			if _, err := parseSandboxTronAddress(strings.TrimPrefix(destination, "SIM-")); err != nil {
 				return SandboxPayout{}, err
 			}
@@ -132,9 +135,9 @@ func (s VoucherStore) PreviewPayout(ctx context.Context, actor, key, value, dest
 	var id string
 	err = tx.QueryRow(ctx, `INSERT INTO sandbox_payouts(environment,brand_id,buyer_id,request_key,destination,gross,fee,status,expires_at,policy_version,route_version,source_wallet,quote_at,network_fee_estimate,quote_expires_at,payout_asset,payout_network,fee_asset,quote_rate,quote_rate_source,payout_contract)
  VALUES ($1,$2,$3,$4,$5,$6,$7,'preview',$8,$9,$10,$11,$12,$13,
- CASE WHEN $11::text IS NOT NULL THEN $8::timestamptz END, CASE WHEN $11::text IS NOT NULL THEN 'SIM-USDT' END,CASE WHEN $11::text IS NOT NULL THEN 'TRON' END,
+ CASE WHEN $11::text IS NOT NULL THEN $8::timestamptz END, $17::text,CASE WHEN $11::text IS NOT NULL THEN 'TRON' END,
  CASE WHEN $11::text IS NOT NULL THEN 'SIM-TRX' END,$14,$15,$16) RETURNING id::text`,
-		s.Environment, s.Brand, actor, key, destination, gross, fee, now.Add(5*time.Minute), policy.version, route.Version, source, quotedAt, estimated, rate, rateSource, contract).Scan(&id)
+		s.Environment, s.Brand, actor, key, destination, gross, fee, now.Add(5*time.Minute), policy.version, route.Version, source, quotedAt, estimated, rate, rateSource, contract, asset).Scan(&id)
 	if err != nil {
 		return SandboxPayout{}, err
 	}
@@ -206,6 +209,10 @@ func (s VoucherStore) progressPayout(ctx context.Context, operator *string, id, 
 	}
 	status, deadline := p.State, p.Expires
 	net := gross - fee
+	asset := p.Asset
+	if asset == "" {
+		asset = "SIM-USDT"
+	}
 	switch action {
 	case "reserve":
 		if actor != buyer {
@@ -232,7 +239,7 @@ func (s VoucherStore) progressPayout(ctx context.Context, operator *string, id, 
 			return p, ErrStale
 		}
 		tag, err := tx.Exec(ctx, `UPDATE sandbox_payout_inventory SET available=available-$3,held=held+$3
-  WHERE (environment,brand_id,asset,network)=($1,$2,'SIM-USDT','TRON') AND available >= $3`, s.Environment, s.Brand, net)
+  WHERE (environment,brand_id,asset,network)=($1,$2,$4,'TRON') AND available >= $3`, s.Environment, s.Brand, net, asset)
 		if err != nil {
 			return p, err
 		}
@@ -247,7 +254,7 @@ func (s VoucherStore) progressPayout(ctx context.Context, operator *string, id, 
 					return p, err
 				}
 				if !ok {
-					if err = s.finishPayoutInventory(ctx, tx, net, false); err != nil {
+					if err = s.finishPayoutInventory(ctx, tx, asset, net, false); err != nil {
 						return p, err
 					}
 					reason := "network_fee"
@@ -281,7 +288,7 @@ func (s VoucherStore) progressPayout(ctx context.Context, operator *string, id, 
 			if _, err = s.resolveHoldInTx(ctx, tx, buyer, *hold, ""); err != nil {
 				return p, err
 			}
-			if err = s.finishPayoutInventory(ctx, tx, net, false); err != nil {
+			if err = s.finishPayoutInventory(ctx, tx, asset, net, false); err != nil {
 				return p, err
 			}
 		}
@@ -300,6 +307,9 @@ func (s VoucherStore) progressPayout(ctx context.Context, operator *string, id, 
 			return p, err
 		}
 		if action == "dispatch" {
+			if s.DispatchDisabled {
+				return p, ErrRestricted
+			}
 			route, err := s.payoutPolicy(ctx, tx)
 			if err != nil {
 				return p, err
@@ -316,8 +326,13 @@ func (s VoucherStore) progressPayout(ctx context.Context, operator *string, id, 
 					return p, ErrPolicy
 				}
 				var backed bool
-				err = tx.QueryRow(ctx, `SELECT count(*)=2 FROM sandbox_payout_inventory WHERE (environment,brand_id,network)=($1,$2,'TRON')
- AND ((asset='SIM-USDT' AND held >= $3) OR (asset='SIM-TRX' AND held >= $4))`, s.Environment, s.Brand, net, *estimate).Scan(&backed)
+				if asset == "SIM-TRX" {
+					err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM sandbox_payout_inventory WHERE (environment,brand_id,asset,network)=($1,$2,'SIM-TRX','TRON') AND held::numeric >= $3::bigint::numeric + $4::bigint::numeric)`, s.Environment, s.Brand, net, *estimate).Scan(&backed)
+				} else {
+					err = tx.QueryRow(ctx, `SELECT count(*)=2 FROM sandbox_payout_inventory WHERE (environment,brand_id,network)=($1,$2,'TRON')
+ AND ((asset=$5 AND held >= $3) OR (asset='SIM-TRX' AND held >= $4))`, s.Environment, s.Brand, net, *estimate, asset).Scan(&backed)
+				}
+
 				if err != nil {
 					return p, err
 				}
@@ -413,7 +428,7 @@ func (s VoucherStore) progressPayout(ctx context.Context, operator *string, id, 
 				}
 			}
 		}
-		if err = s.finishPayoutInventory(ctx, tx, net, target != ""); err != nil {
+		if err = s.finishPayoutInventory(ctx, tx, asset, net, target != ""); err != nil {
 			return p, err
 		}
 	default:
@@ -432,9 +447,12 @@ func (s VoucherStore) progressPayout(ctx context.Context, operator *string, id, 
 	return p, tx.Commit(ctx)
 }
 
-func (s VoucherStore) finishPayoutInventory(ctx context.Context, tx pgx.Tx, net int64, delivered bool) error {
-	_, err := tx.Exec(ctx, `UPDATE sandbox_payout_inventory SET held=held-$3,
+func (s VoucherStore) finishPayoutInventory(ctx context.Context, tx pgx.Tx, asset string, net int64, delivered bool) error {
+	tag, err := tx.Exec(ctx, `UPDATE sandbox_payout_inventory SET held=held-$3,
  available=available+CASE WHEN $4 THEN 0 ELSE $3 END, delivered=delivered+CASE WHEN $4 THEN $3 ELSE 0 END
- WHERE (environment,brand_id,asset,network)=($1,$2,'SIM-USDT','TRON')`, s.Environment, s.Brand, net, delivered)
+ WHERE (environment,brand_id,asset,network)=($1,$2,$5,'TRON') AND held >= $3`, s.Environment, s.Brand, net, delivered, asset)
+	if err == nil && tag.RowsAffected() != 1 {
+		return ErrStale
+	}
 	return err
 }

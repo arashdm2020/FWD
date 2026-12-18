@@ -21,9 +21,10 @@ var (
 
 type VoucherStore struct {
 	Store
-	Keys         *VoucherKeys
-	DirectPayout *SandboxDirectPayout
-	Clock        func() time.Time
+	Keys             *VoucherKeys
+	DispatchDisabled bool
+	DirectPayout     *SandboxDirectPayout
+	Clock            func() time.Time
 }
 
 func (s VoucherStore) now() time.Time {
