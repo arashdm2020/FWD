@@ -12,7 +12,7 @@ import (
 //go:embed *.sql
 var files embed.FS
 
-var versions = []string{"001_foundation.sql", "002_sandbox.sql", "003_financial_core.sql", "004_sandbox_finance.sql", "005_vouchers.sql", "006_vip_sandbox.sql", "007_merchant_checkout.sql", "008_merchant_sandbox.sql", "009_manual_treasury.sql", "010_sandbox_payouts.sql", "011_sandbox_identity_review.sql", "012_sandbox_payout_controls.sql", "013_sandbox_reconciliation.sql", "014_sandbox_payout_expiry.sql", "015_sandbox_crypto_deposits.sql", "016_sandbox_crypto_claim_attempts.sql", "017_sandbox_crypto_reinclusion.sql", "018_sandbox_crypto_reorg_cycles.sql", "019_sandbox_manual_card_receipts.sql", "020_sandbox_direct_payout.sql"}
+var versions = []string{"001_foundation.sql", "002_sandbox.sql", "003_financial_core.sql", "004_sandbox_finance.sql", "005_vouchers.sql", "006_vip_sandbox.sql", "007_merchant_checkout.sql", "008_merchant_sandbox.sql", "009_manual_treasury.sql", "010_sandbox_payouts.sql", "011_sandbox_identity_review.sql", "012_sandbox_payout_controls.sql", "013_sandbox_reconciliation.sql", "014_sandbox_payout_expiry.sql", "015_sandbox_crypto_deposits.sql", "016_sandbox_crypto_claim_attempts.sql", "017_sandbox_crypto_reinclusion.sql", "018_sandbox_crypto_reorg_cycles.sql", "019_sandbox_manual_card_receipts.sql", "020_sandbox_direct_payout.sql", "021_sandbox_tron_payout_contract.sql"}
 
 func Apply(ctx context.Context, db *pgxpool.Pool) error {
 	return apply(ctx, db, versions)

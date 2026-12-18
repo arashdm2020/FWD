@@ -41,27 +41,19 @@ type SandboxDirectPayout struct {
 	key    ed25519.PrivateKey
 	node   SandboxPayoutNode
 	rates  SandboxPayoutRateSource
+	tron   *sandboxTronSigner
 }
 
 func LoadSandboxDirectPayout(store Store, wallet, keyFile string) (*SandboxDirectPayout, error) {
 	if store.Environment != "sandbox" {
 		return nil, ErrPolicy
 	}
-	f, err := os.Open(keyFile)
+	seed, err := loadSandboxSigningSeed(keyFile)
 	if err != nil {
-		return nil, ErrPolicy
+		return nil, err
 	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-		return nil, ErrPolicy
-	}
-	raw, err := io.ReadAll(io.LimitReader(f, ed25519.SeedSize+1))
-	if err != nil || len(raw) != ed25519.SeedSize {
-		return nil, ErrPolicy
-	}
-	key := ed25519.NewKeyFromSeed(raw)
-	clear(raw)
+	key := ed25519.NewKeyFromSeed(seed[:])
+	clear(seed[:])
 	public := key.Public().(ed25519.PublicKey)
 	expected := "SIM-TRON-" + hex.EncodeToString(public)
 	if wallet != expected {
@@ -70,11 +62,34 @@ func LoadSandboxDirectPayout(store Store, wallet, keyFile string) (*SandboxDirec
 	return &SandboxDirectPayout{wallet: wallet, key: key, node: sandboxLocalPayoutNode{Store: store, public: public}, rates: sandboxFixedPayoutRate{}}, nil
 }
 
-func (d *SandboxDirectPayout) sign(id, destination string, net int64) (string, []byte, []byte) {
+func loadSandboxSigningSeed(keyFile string) (seed [32]byte, err error) {
+	f, err := os.Open(keyFile)
+	if err != nil {
+		return seed, ErrPolicy
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		return seed, ErrPolicy
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, int64(len(seed)+1)))
+	if err != nil || len(raw) != len(seed) {
+		return seed, ErrPolicy
+	}
+
+	copy(seed[:], raw)
+	clear(raw)
+	return seed, nil
+}
+
+func (d *SandboxDirectPayout) sign(id, destination string, net int64) (string, []byte, []byte, error) {
+	if d.tron != nil {
+		return d.tron.sign(id, destination, net)
+	}
 	message := []byte(fmt.Sprintf("TRON|SIM-USDT|%s|%s|%s|%d", d.wallet, id, destination, net))
 	sig := ed25519.Sign(d.key, message)
 	hash := sha256.Sum256(sig)
-	return hex.EncodeToString(hash[:]), message, sig
+	return hex.EncodeToString(hash[:]), message, sig, nil
 }
 
 type sandboxLocalPayoutNode struct {
@@ -87,6 +102,10 @@ func (n sandboxLocalPayoutNode) Broadcast(ctx context.Context, hash string, mess
 	if n.Environment != "sandbox" || hash != hex.EncodeToString(fingerprint[:]) || !ed25519.Verify(n.public, message, signature) {
 		return ErrPolicy
 	}
+	return n.recordReceipt(ctx, hash)
+}
+
+func (n sandboxLocalPayoutNode) recordReceipt(ctx context.Context, hash string) error {
 	_, err := n.DB.Exec(ctx, `INSERT INTO sandbox_node_payout_receipts VALUES ($1,$2,$3,true,1000) ON CONFLICT DO NOTHING`, n.Environment, n.Brand, hash)
 	return err
 }

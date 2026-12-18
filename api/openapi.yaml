@@ -3052,6 +3052,9 @@ components:
           description: Posted journal reference for a confirmed payout.
         policyVersion:
           type: integer
+        payoutContract:
+          type: string
+          description: Synthetic TRC20 contract bound to the offline-signature quote.
         sourceWallet:
           type: string
           description: Public address of the configured synthetic signing wallet.

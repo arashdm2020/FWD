@@ -16,6 +16,7 @@ type SandboxPayout struct {
 	Net                string     `json:"net"`
 	Destination        string     `json:"destination"`
 	Expires            time.Time  `json:"expiresAt"`
+	PayoutContract     *string    `json:"payoutContract,omitempty"`
 	SourceWallet       *string    `json:"sourceWallet,omitempty"`
 	QuoteAt            *time.Time `json:"quoteAt,omitempty"`
 	QuoteExpiresAt     *time.Time `json:"quoteExpiresAt,omitempty"`
@@ -32,7 +33,7 @@ type SandboxPayout struct {
 	Reference          *string    `json:"reference,omitempty"`
 }
 
-const payoutSelect = `SELECT id::text,status,gross,fee,destination,expires_at,reference,source_wallet,quote_at,network_fee_estimate,network_fee_actual,tx_hash,liquidity_reason,policy_version,quote_expires_at,COALESCE(payout_asset,''),COALESCE(payout_network,''),COALESCE(fee_asset,''),COALESCE(quote_rate,''),COALESCE(quote_rate_source,'') FROM sandbox_payouts`
+const payoutSelect = `SELECT id::text,status,gross,fee,destination,expires_at,reference,source_wallet,quote_at,network_fee_estimate,network_fee_actual,tx_hash,liquidity_reason,policy_version,quote_expires_at,COALESCE(payout_asset,''),COALESCE(payout_network,''),COALESCE(fee_asset,''),COALESCE(quote_rate,''),COALESCE(quote_rate_source,''),payout_contract FROM sandbox_payouts`
 
 const payoutRead = payoutSelect + ` WHERE (environment,brand_id,id)=($1,$2,$3)`
 
@@ -40,7 +41,7 @@ func readPayout(row pgx.Row) (SandboxPayout, error) {
 	var p SandboxPayout
 	var gross, fee int64
 	var estimate, actual *int64
-	err := row.Scan(&p.ID, &p.State, &gross, &fee, &p.Destination, &p.Expires, &p.Reference, &p.SourceWallet, &p.QuoteAt, &estimate, &actual, &p.TxHash, &p.LiquidityReason, &p.PolicyVersion, &p.QuoteExpiresAt, &p.Asset, &p.Network, &p.NetworkFeeAsset, &p.Rate, &p.RateSource)
+	err := row.Scan(&p.ID, &p.State, &gross, &fee, &p.Destination, &p.Expires, &p.Reference, &p.SourceWallet, &p.QuoteAt, &estimate, &actual, &p.TxHash, &p.LiquidityReason, &p.PolicyVersion, &p.QuoteExpiresAt, &p.Asset, &p.Network, &p.NetworkFeeAsset, &p.Rate, &p.RateSource, &p.PayoutContract)
 	p.Gross, p.Fee, p.Net = decimal(gross), decimal(fee), decimal(gross-fee)
 	if p.SourceWallet != nil {
 		p.NetworkFeeEstimate = payoutAmountPointer(estimate)
@@ -102,7 +103,7 @@ func (s VoucherStore) PreviewPayout(ctx context.Context, actor, key, value, dest
 		return SandboxPayout{}, ErrRestricted
 	}
 	now := s.now()
-	var source, rate, rateSource *string
+	var source, rate, rateSource, contract *string
 	var estimated *int64
 	var quotedAt *time.Time
 	if s.DirectPayout != nil {
@@ -115,17 +116,25 @@ func (s VoucherStore) PreviewPayout(ctx context.Context, actor, key, value, dest
 			return SandboxPayout{}, ErrPolicy
 		}
 		rate, rateSource = &quotedRate, &quotedSource
+		if s.DirectPayout.tron != nil {
+			value := s.DirectPayout.contract()
+			contract = &value
+			if _, err := parseSandboxTronAddress(strings.TrimPrefix(destination, "SIM-")); err != nil {
+				return SandboxPayout{}, err
+			}
+		}
+
 		source = &s.DirectPayout.wallet
 		value := sandboxNetworkFeeEstimate
 		estimated, quotedAt = &value, &now
 	}
 
 	var id string
-	err = tx.QueryRow(ctx, `INSERT INTO sandbox_payouts(environment,brand_id,buyer_id,request_key,destination,gross,fee,status,expires_at,policy_version,route_version,source_wallet,quote_at,network_fee_estimate,quote_expires_at,payout_asset,payout_network,fee_asset,quote_rate,quote_rate_source)
+	err = tx.QueryRow(ctx, `INSERT INTO sandbox_payouts(environment,brand_id,buyer_id,request_key,destination,gross,fee,status,expires_at,policy_version,route_version,source_wallet,quote_at,network_fee_estimate,quote_expires_at,payout_asset,payout_network,fee_asset,quote_rate,quote_rate_source,payout_contract)
  VALUES ($1,$2,$3,$4,$5,$6,$7,'preview',$8,$9,$10,$11,$12,$13,
  CASE WHEN $11::text IS NOT NULL THEN $8::timestamptz END, CASE WHEN $11::text IS NOT NULL THEN 'SIM-USDT' END,CASE WHEN $11::text IS NOT NULL THEN 'TRON' END,
- CASE WHEN $11::text IS NOT NULL THEN 'SIM-TRX' END,$14,$15) RETURNING id::text`,
-		s.Environment, s.Brand, actor, key, destination, gross, fee, now.Add(5*time.Minute), policy.version, route.Version, source, quotedAt, estimated, rate, rateSource).Scan(&id)
+ CASE WHEN $11::text IS NOT NULL THEN 'SIM-TRX' END,$14,$15,$16) RETURNING id::text`,
+		s.Environment, s.Brand, actor, key, destination, gross, fee, now.Add(5*time.Minute), policy.version, route.Version, source, quotedAt, estimated, rate, rateSource, contract).Scan(&id)
 	if err != nil {
 		return SandboxPayout{}, err
 	}
@@ -148,7 +157,10 @@ func (s VoucherStore) ProgressPayout(ctx context.Context, actor, id, action stri
 	if err != nil {
 		return p, err
 	}
-	hash, message, signature := s.DirectPayout.sign(id, p.Destination, net)
+	hash, message, signature, err := s.DirectPayout.sign(id, p.Destination, net)
+	if err != nil {
+		return p, err
+	}
 	if p.TxHash == nil || *p.TxHash != hash {
 		return p, ErrPolicy
 	}
@@ -300,7 +312,7 @@ func (s VoucherStore) progressPayout(ctx context.Context, operator *string, id, 
 				return p, ErrStale
 			}
 			if estimate != nil {
-				if s.DirectPayout == nil || s.DirectPayout.wallet != *p.SourceWallet {
+				if s.DirectPayout == nil || !s.DirectPayout.matches(p) {
 					return p, ErrPolicy
 				}
 				var backed bool
@@ -312,7 +324,10 @@ func (s VoucherStore) progressPayout(ctx context.Context, operator *string, id, 
 				if !backed {
 					return p, ErrFunds
 				}
-				hash, _, _ := s.DirectPayout.sign(id, p.Destination, net)
+				hash, _, _, err := s.DirectPayout.sign(id, p.Destination, net)
+				if err != nil {
+					return p, err
+				}
 				p.TxHash = &hash
 			}
 
@@ -350,7 +365,7 @@ func (s VoucherStore) progressPayout(ctx context.Context, operator *string, id, 
 		}
 		providerRef := "SIM-DISPATCH-" + *intent
 		if estimate != nil {
-			if s.DirectPayout == nil || s.DirectPayout.wallet != *p.SourceWallet || p.TxHash == nil {
+			if s.DirectPayout == nil || !s.DirectPayout.matches(p) || p.TxHash == nil {
 				return p, ErrPolicy
 			}
 			confirmed, fee, err := s.DirectPayout.node.Receipt(ctx, *p.TxHash)

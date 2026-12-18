@@ -58,7 +58,15 @@ func run() error {
 		return errors.New("could not initialize Sandbox voucher keys")
 	}
 	vouchers := finance.VoucherStore{Store: finance.Store{DB: db, Scope: identity.Scope{Environment: config.Environment, Brand: "fwd"}}, Keys: keys}
-	if keyFile := os.Getenv("FWD_SANDBOX_PAYOUT_SIGNING_KEY_FILE"); keyFile != "" {
+	if keyFile := os.Getenv("FWD_SANDBOX_TRON_OFFLINE_SIGNING_KEY_FILE"); keyFile != "" {
+		if os.Getenv("FWD_SANDBOX_PAYOUT_SIGNING_KEY_FILE") != "" {
+			return errors.New("select one Sandbox signing mode")
+		}
+		vouchers.DirectPayout, err = finance.LoadSandboxTronPayout(vouchers.Store, os.Getenv("FWD_SANDBOX_PAYOUT_WALLET"), os.Getenv("FWD_SANDBOX_TRON_TOKEN_CONTRACT"), keyFile)
+		if err != nil {
+			return errors.New("invalid offline TRON signing configuration")
+		}
+	} else if keyFile := os.Getenv("FWD_SANDBOX_PAYOUT_SIGNING_KEY_FILE"); keyFile != "" {
 		vouchers.DirectPayout, err = finance.LoadSandboxDirectPayout(vouchers.Store, os.Getenv("FWD_SANDBOX_PAYOUT_WALLET"), keyFile)
 		if err != nil {
 			return errors.New("invalid Sandbox payout signing configuration")

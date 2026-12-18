@@ -124,6 +124,43 @@ func TestSandboxDirectPayout(t *testing.T) {
 	check(t, available, int64(4000))
 	check(t, held, int64(0))
 	check(t, spent, int64(1000))
+	seed[31] = 1
+	if err = os.WriteFile(file, seed, 0600); err != nil {
+		t.Fatal(err)
+	}
+	tronWallet := "SIM-TRON-417e5f4552091a69125d5dfcb7b8c2659029395bdf"
+	token := "SIM-413333333333333333333333333333333333333333"
+	s.DirectPayout, err = LoadSandboxTronPayout(s.Store, tronWallet, token, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tron, err := s.PreviewPayout(ctx, senderID, "direct-tron-wire", "10", "SIM-412222222222222222222222222222222222222222")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, *tron.PayoutContract, token)
+	step(senderID, tron.ID, "reserve")
+	offlineNode := &timeoutSandboxNode{SandboxPayoutNode: s.DirectPayout.node, before: func(hash string) {
+		var stored string
+		if err := db.QueryRow(ctx, `SELECT tx_hash FROM sandbox_payouts WHERE id=$1 AND status='submitting'`, tron.ID).Scan(&stored); err != nil {
+			t.Fatal(err)
+		}
+		check(t, stored, hash)
+	}}
+	s.DirectPayout.node = offlineNode
+	submitted := step(testManager, tron.ID, "dispatch")
+	check(t, submitted.State, "unknown")
+	if submitted.TxHash == nil {
+		t.Fatal("missing offline TRON hash")
+	}
+	if _, err = s.ProgressPayout(ctx, testManager, tron.ID, "dispatch"); !errors.Is(err, ErrStale) {
+		t.Fatal(err)
+	}
+	check(t, offlineNode.broadcasts, 1)
+	tronConfirmed := step(testReviewer, tron.ID, "evidence-confirmed")
+	check(t, tronConfirmed.State, "confirmed")
+	check(t, *tronConfirmed.TxHash, *submitted.TxHash)
+
 }
 
 type timeoutSandboxNode struct {
