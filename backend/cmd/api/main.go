@@ -111,6 +111,13 @@ func runVoucherSchedule(ctx context.Context, store finance.VoucherStore) {
 		}
 
 		runCtx, cancel = context.WithTimeout(ctx, 5*time.Second)
+		err = store.RunDuePayouts(runCtx)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("Sandbox payout schedule did not complete")
+		}
+
+		runCtx, cancel = context.WithTimeout(ctx, 5*time.Second)
 		err = store.RunDueReconciliation(runCtx)
 		cancel()
 		if err != nil && ctx.Err() == nil {

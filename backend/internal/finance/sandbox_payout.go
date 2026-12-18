@@ -19,8 +19,9 @@ type SandboxPayout struct {
 	Reference   *string   `json:"reference,omitempty"`
 }
 
-const payoutRead = `SELECT id::text,status,gross,fee,destination,expires_at,reference FROM sandbox_payouts
- WHERE (environment,brand_id,id)=($1,$2,$3)`
+const payoutSelect = `SELECT id::text,status,gross,fee,destination,expires_at,reference FROM sandbox_payouts`
+
+const payoutRead = payoutSelect + ` WHERE (environment,brand_id,id)=($1,$2,$3)`
 
 func readPayout(row pgx.Row) (SandboxPayout, error) {
 	var p SandboxPayout
@@ -89,6 +90,18 @@ func (s VoucherStore) PreviewPayout(ctx context.Context, actor, key, value, dest
 }
 
 func (s VoucherStore) ProgressPayout(ctx context.Context, actor, id, action string) (SandboxPayout, error) {
+	if action == "expire" {
+		return SandboxPayout{}, ErrInvalid
+	}
+	return s.progressPayout(ctx, &actor, id, action)
+}
+
+func (s VoucherStore) progressPayout(ctx context.Context, operator *string, id, action string) (SandboxPayout, error) {
+	var actor string
+	if operator != nil {
+		actor = *operator
+	}
+
 	if !uuidPattern.MatchString(id) {
 		return SandboxPayout{}, ErrMissing
 	}
@@ -157,8 +170,8 @@ func (s VoucherStore) ProgressPayout(ctx context.Context, actor, id, action stri
 			hold = &holdID
 			status, deadline = "reserved", now.Add(15*time.Minute)
 		}
-	case "cancel":
-		if actor != buyer {
+	case "cancel", "expire":
+		if action == "cancel" && actor != buyer {
 			return p, ErrMissing
 		}
 		if status == "cancelled" {
@@ -166,6 +179,9 @@ func (s VoucherStore) ProgressPayout(ctx context.Context, actor, id, action stri
 		}
 		if status != "preview" && status != "pending_liquidity" && status != "reserved" {
 			return p, ErrConsumed
+		}
+		if action == "expire" && (operator != nil || intent != nil || executor != nil || now.Before(deadline)) {
+			return p, ErrStale
 		}
 		if hold != nil {
 			if _, err = s.resolveHoldInTx(ctx, tx, buyer, *hold, ""); err != nil {
@@ -176,6 +192,9 @@ func (s VoucherStore) ProgressPayout(ctx context.Context, actor, id, action stri
 			}
 		}
 		status = "cancelled"
+		if action == "expire" {
+			status = "expired"
+		}
 	case "dispatch", "submitted", "unknown":
 		if err = s.treasuryRole(ctx, tx, actor, "executor"); err != nil {
 			return p, err
@@ -261,7 +280,7 @@ func (s VoucherStore) ProgressPayout(ctx context.Context, actor, id, action stri
 	if err != nil {
 		return p, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO sandbox_payout_audit(environment,brand_id,payout_id,actor_id,action,at) VALUES ($1,$2,$3,$4,$5,$6)`, s.Environment, s.Brand, id, actor, action, now)
+	_, err = tx.Exec(ctx, `INSERT INTO sandbox_payout_audit(environment,brand_id,payout_id,actor_id,action,at) VALUES ($1,$2,$3,$4,$5,$6)`, s.Environment, s.Brand, id, operator, action, now)
 	if err != nil {
 		return p, err
 	}

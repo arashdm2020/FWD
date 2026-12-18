@@ -208,6 +208,13 @@ export const en = {
   payout_pending_liquidity: "Waiting for liquidity",
   payout_reserved: "Reserved",
   payout_cancelled: "Cancelled",
+  payoutHistory: "Withdrawal history",
+  payout_expired: "Expired",
+  payout_submitting: "Dispatch started",
+  payout_submitted: "Submitted",
+  payout_unknown: "Awaiting evidence",
+  payout_confirmed: "Confirmed",
+  payout_failed_final: "Failed",
 }
 
 const fa: Record<keyof typeof en, string> = {
@@ -417,6 +424,13 @@ const fa: Record<keyof typeof en, string> = {
   payout_pending_liquidity: "در انتظار نقدینگی",
   payout_reserved: "رزروشده",
   payout_cancelled: "لغوشده",
+  payoutHistory: "تاریخچهٔ برداشت",
+  payout_expired: "منقضی‌شده",
+  payout_submitting: "ارسال آغاز شده",
+  payout_submitted: "ارسال‌شده",
+  payout_unknown: "در انتظار شواهد",
+  payout_confirmed: "تأییدشده",
+  payout_failed_final: "ناموفق",
 }
 
 export type Locale = 'en' | 'fa'

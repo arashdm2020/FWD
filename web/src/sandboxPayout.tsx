@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { request } from './api'
-import { Ltr } from './finance'
+import { Ltr, RemoteContent, useRemote } from './finance'
 
-type Quote = { id: string; state: string; gross: string; fee: string; net: string; destination: string; expiresAt: string }
+type Quote = { id: string; state: string; gross: string; fee: string; net: string; destination: string; expiresAt: string; reference?: string }
 
 export function SandboxPayout() {
   const { t } = useTranslation()
+  const history = useRemote<Quote[]>('treasury/payouts')
   const [amount, setAmount] = useState('')
   const [destination, setDestination] = useState('SIM-BENEFICIARY')
   const [quote, setQuote] = useState<Quote>()
@@ -26,6 +27,7 @@ export function SandboxPayout() {
       if (route === 'preview' && intent.current) headers['Idempotency-Key'] = intent.current.key
       setQuote(await request<Quote>('treasury/payouts/' + route, { method: 'POST', headers, body }))
       intent.current = null
+      history.retry()
     } catch { setError(true) }
     finally { lock.current = false; setBusy(false) }
   }
@@ -51,5 +53,13 @@ export function SandboxPayout() {
           onClick={() => void send('progress', { id: quote.id, action: 'cancel' })}>{t('sandboxCancel')}</button>}
       </div>
     </article>}
+    <h2>{t('payoutHistory')}</h2>
+    <RemoteContent remote={history}>{(payouts) => payouts.map((payout) => (
+      <article className="record" key={payout.id}>
+        <p>{t('payout_' + payout.state)} <Ltr>{payout.net} SIM-USDT</Ltr></p>
+        <p><Ltr>{payout.destination}</Ltr></p>
+        {payout.reference && <p><Ltr>{payout.reference}</Ltr></p>}
+      </article>
+    ))}</RemoteContent>
   </section>
 }

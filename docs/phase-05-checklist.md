@@ -4,7 +4,7 @@
 | --- | --- |
 | Manual IRR order, independent evidence and approval | Verified in PostgreSQL by TestManualRialDeposit. |
 | USD preview, atomic wallet/quota/inventory holds, unknown recovery | Verified in PostgreSQL by TestManualRialDeposit. One configured synthetic route with zero network fee. Additional asset rows are inventory identifiers only. |
-| Withdrawal UI | Implemented for preview, reservation and cancellation. Operation history and operator UX remain open. |
+| Withdrawal UI | Implemented for preview, reservation, cancellation and buyer-scoped history in English and Persian. The operator UX remains open. |
 | Synthetic identity decision | Implemented for IR, TR and other fixture paths. Independent approval verified by TestSection44. Document collection and a complete UI are open. |
 | Section 44 | Verified by TestSection44 on isolated PostgreSQL using balanced fixture reset journals and application services. The control equation is 100.450000 = 89.188120 + 1.436880 + 9.825000. |
 | Payout controls and replay | Migration 012 upgrades existing unknown payouts. Confirmed evidence replay has one financial effect. |
@@ -28,3 +28,10 @@ Apply migrations with the existing Sandbox migration command before starting the
 For the demo, sign in with a Sandbox fixture, observe and approve the synthetic IRR credit with independent accounts, and preview and reserve the USD withdrawal. The executor records dispatch and its outcome. An independent reviewer resolves an unknown outcome only after matching the payout intent with the fixture evidence. During a route incident, stop the policy with the current version and a reason. Close the incident and resume with the reviewer account. Exact replay of the same confirmed outcome returns the stored payout.
 
 For a cold restore drill, stop the disposable source PostgreSQL instance and archive its data directory. Back up the Sandbox voucher key separately with restricted permissions. Restore each into a fresh disposable destination with the API and dispatch worker off. Compare ordered ledger account, journal, entry, payout, inventory, and evidence rows. Load the restored Sandbox key, open an active voucher through the service, and repeat payout confirmation while verifying that ledger and inventory fingerprints remain identical.
+
+
+### Payout expiry and history
+
+Migration 014 adds the expired payout state and scheduler audit events. The existing Sandbox worker checks deadlines and releases eligible wallet, quota and inventory holds in one transaction. Expiry is limited to previews, liquidity waits and reservations without an executor or dispatch intent. A retry or restart leaves an already expired request unchanged. Submitting, submitted and unknown requests retain their holds for evidence-based resolution.
+
+Customer history is available through the scoped payout API and withdrawal screen, including terminal state and any posted journal reference. The Sandbox web and Telegram fixtures use the same screen.

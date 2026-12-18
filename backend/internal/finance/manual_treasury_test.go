@@ -209,4 +209,52 @@ func TestManualRialDeposit(t *testing.T) {
 	check(t, days[0], "2026-03-31")
 	check(t, days[1], "2026-04-01")
 
+	now := s.now()
+	s.Clock = func() time.Time { return now }
+	expiring, err := s.PreviewPayout(ctx, senderID, "expiry-unstarted", "10", "SIM-EXPIRY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, err := s.PreviewPayout(ctx, senderID, "expiry-started", "10", "SIM-DISPATCHED")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, payout := range []SandboxPayout{expiring, started} {
+		if _, err := s.ProgressPayout(ctx, senderID, payout.ID, "reserve"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = s.ProgressPayout(ctx, testManager, started.ID, "dispatch"); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(16 * time.Minute)
+	if _, err = s.ProgressPayout(ctx, senderID, expiring.ID, "expire"); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err = s.RunDuePayouts(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	history, err := s.SandboxPayouts(ctx, senderID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statesByID := map[string]string{}
+	for _, payout := range history {
+		statesByID[payout.ID] = payout.State
+	}
+	check(t, statesByID[expiring.ID], "expired")
+	check(t, statesByID[started.ID], "submitting")
+	otherHistory, err := s.SandboxPayouts(ctx, recipientID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, len(otherHistory), 0)
+	wallet, err = s.Wallet(ctx, senderID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, wallet[0].Available, "330.000000")
+
 }

@@ -52,6 +52,14 @@ func (api API) manualTreasuryRoutes(mux *http.ServeMux) {
 		voucherResponse(w, map[string]string{"state": input.Decision}, err)
 	}))
 
+	mux.HandleFunc("GET /v1/treasury/payouts", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		out, err := api.vouchers.SandboxPayouts(r.Context(), actor)
+		if out == nil {
+			out = []finance.SandboxPayout{}
+		}
+		voucherResponse(w, out, err)
+	}))
+
 	mux.HandleFunc("POST /v1/treasury/payouts/preview", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
 		var input struct {
 			Amount      string `json:"amount"`

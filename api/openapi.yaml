@@ -2182,6 +2182,23 @@ paths:
                           type: string
         default:
           $ref: '#/components/responses/Error'
+  /v1/treasury/payouts:
+    get:
+      operationId: sandboxPayoutHistory
+      description: Returns up to 100 Sandbox payouts for the authenticated buyer.
+      security:
+      - session: []
+      responses:
+        '200':
+          description: Buyer-scoped payout history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SandboxPayout'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/treasury/payouts/policy:
     get:
       operationId: sandboxPayoutPolicy
@@ -2228,6 +2245,10 @@ paths:
       responses:
         '200':
           description: Scoped Sandbox result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxPayout'
         default:
           $ref: '#/components/responses/Error'
       parameters:
@@ -2259,6 +2280,10 @@ paths:
       responses:
         '200':
           description: Scoped Sandbox result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxPayout'
         default:
           $ref: '#/components/responses/Error'
       parameters:
@@ -2334,6 +2359,30 @@ paths:
                   type: string
 components:
   schemas:
+    SandboxPayout:
+      type: object
+      required: [id, state, gross, fee, net, destination, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [preview, pending_liquidity, reserved, submitting, submitted, unknown, confirmed, failed_final, cancelled, expired]
+        gross:
+          type: string
+        fee:
+          type: string
+        net:
+          type: string
+        destination:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        reference:
+          type: string
+          description: Posted journal reference for a confirmed payout.
     MerchantResult:
       type: object
       required:
