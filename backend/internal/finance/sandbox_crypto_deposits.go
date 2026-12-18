@@ -27,6 +27,7 @@ type SandboxCryptoOrder struct {
 	TXID               *string   `json:"txid,omitempty"`
 	Reason             *string   `json:"reason,omitempty"`
 	RecoveryEventIndex *int32    `json:"recoveryEventIndex,omitempty"`
+	RecoveryCycle      *int32    `json:"recoveryCycle,omitempty"`
 	RecoveryShortfall  *string   `json:"recoveryShortfall,omitempty"`
 	Reference          *string   `json:"reference,omitempty"`
 }
@@ -46,7 +47,8 @@ const cryptoOrders = `SELECT o.id::text,o.native_amount,o.usd,o.network,o.asset_
  CASE WHEN z.txid IS NOT NULL THEN 'credited' WHEN v.journal_id IS NOT NULL THEN 'reversed' WHEN x.txid IS NOT NULL THEN 'disputed' WHEN r.journal_id IS NOT NULL THEN 'credited' WHEN r.reason IS NOT NULL THEN 'exception' WHEN c.txid IS NOT NULL THEN 'under_review' ELSE 'ordered' END,
  COALESCE(c.attempt,0),c.txid,r.reason,j.reference,
  CASE WHEN x.txid IS NOT NULL AND y.txid IS NULL AND v.journal_id IS NULL THEN x.event_index END,
- CASE WHEN x.txid IS NOT NULL AND y.txid IS NULL AND v.journal_id IS NULL THEN o.usd-x.held_usd-COALESCE(f.amount,0) END
+ CASE WHEN x.txid IS NOT NULL AND y.txid IS NULL AND v.journal_id IS NULL THEN o.usd-x.held_usd-COALESCE(f.amount,0) END,
+ CASE WHEN x.txid IS NOT NULL AND y.txid IS NULL AND v.journal_id IS NULL THEN x.cycle END
  FROM sandbox_crypto_orders o
  LEFT JOIN LATERAL (
      SELECT c.* FROM sandbox_crypto_claims c
@@ -54,19 +56,27 @@ const cryptoOrders = `SELECT o.id::text,o.native_amount,o.usd,o.network,o.asset_
      ORDER BY c.attempt DESC LIMIT 1
  ) c ON true
  LEFT JOIN sandbox_crypto_reviews r ON (r.environment,r.brand_id,r.order_id,r.attempt)=(c.environment,c.brand_id,c.order_id,c.attempt)
- LEFT JOIN sandbox_chain_orphans x ON (x.environment,x.brand_id,x.network,x.txid,x.event_index)=(r.environment,r.brand_id,r.network,r.txid,r.event_index)
- LEFT JOIN sandbox_chain_reversals v ON (v.environment,v.brand_id,v.network,v.txid,v.event_index)=(x.environment,x.brand_id,x.network,x.txid,x.event_index)
- LEFT JOIN sandbox_chain_reinstatements z ON (z.environment,z.brand_id,z.network,z.txid,z.event_index)=(x.environment,x.brand_id,x.network,x.txid,x.event_index)
- LEFT JOIN sandbox_chain_reinclusions y ON (y.environment,y.brand_id,y.network,y.txid,y.event_index)=(x.environment,x.brand_id,x.network,x.txid,x.event_index)
- LEFT JOIN sandbox_chain_recovery_funds f ON (f.environment,f.brand_id,f.network,f.txid,f.event_index)=(x.environment,x.brand_id,x.network,x.txid,x.event_index)
- LEFT JOIN journals j ON (j.environment,j.brand_id,j.id)=(r.environment,r.brand_id,COALESCE(z.journal_id,v.journal_id,r.journal_id))
+ LEFT JOIN LATERAL (
+     SELECT x.* FROM sandbox_chain_orphans x WHERE (x.environment,x.brand_id,x.network,x.txid,x.event_index)=(r.environment,r.brand_id,r.network,r.txid,r.event_index)
+     ORDER BY x.cycle DESC LIMIT 1
+ ) x ON true
+ LEFT JOIN sandbox_chain_reversals v ON (v.environment,v.brand_id,v.network,v.txid,v.event_index,v.cycle)=(x.environment,x.brand_id,x.network,x.txid,x.event_index,x.cycle)
+ LEFT JOIN sandbox_chain_reinstatements z ON (z.environment,z.brand_id,z.network,z.txid,z.event_index,z.cycle)=(x.environment,x.brand_id,x.network,x.txid,x.event_index,x.cycle)
+ LEFT JOIN sandbox_chain_reinclusions y ON (y.environment,y.brand_id,y.network,y.txid,y.event_index,y.cycle)=(x.environment,x.brand_id,x.network,x.txid,x.event_index,x.cycle)
+ LEFT JOIN sandbox_chain_recovery_funds f ON (f.environment,f.brand_id,f.network,f.txid,f.event_index,f.cycle)=(x.environment,x.brand_id,x.network,x.txid,x.event_index,x.cycle)
+ LEFT JOIN LATERAL (
+     SELECT prior.journal_id FROM sandbox_chain_reinstatements prior
+     WHERE (prior.environment,prior.brand_id,prior.network,prior.txid,prior.event_index)=(x.environment,x.brand_id,x.network,x.txid,x.event_index)
+     AND prior.cycle<x.cycle AND prior.journal_id IS NOT NULL ORDER BY prior.cycle DESC LIMIT 1
+ ) prior ON true
+ LEFT JOIN journals j ON (j.environment,j.brand_id,j.id)=(r.environment,r.brand_id,COALESCE(z.journal_id,v.journal_id,prior.journal_id,r.journal_id))
  WHERE (o.environment,o.brand_id)=($1,$2)`
 
 func scanCryptoOrder(row pgx.Row) (SandboxCryptoOrder, error) {
 	var o SandboxCryptoOrder
 	var amount, usd int64
 	var shortfall *int64
-	err := row.Scan(&o.ID, &amount, &usd, &o.Network, &o.Contract, &o.Destination, &o.QuoteSource, &o.QuoteVersion, &o.ExpiresAt, &o.State, &o.Attempt, &o.TXID, &o.Reason, &o.Reference, &o.RecoveryEventIndex, &shortfall)
+	err := row.Scan(&o.ID, &amount, &usd, &o.Network, &o.Contract, &o.Destination, &o.QuoteSource, &o.QuoteVersion, &o.ExpiresAt, &o.State, &o.Attempt, &o.TXID, &o.Reason, &o.Reference, &o.RecoveryEventIndex, &shortfall, &o.RecoveryCycle)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, ErrMissing
 	}
@@ -272,11 +282,14 @@ func (s VoucherStore) ReviewCryptoAttempt(ctx context.Context, actor, id string,
 	if o.TXID == nil {
 		return o, ErrStale
 	}
-	rows, err := tx.Query(ctx, `SELECT event_index,asset_contract,beneficiary,native_amount,executed,(e.finalized OR f.recorded_at IS NOT NULL),e.observer_id::text,e.observed_at,(x.txid IS NOT NULL AND z.txid IS NULL)
+	rows, err := tx.Query(ctx, `SELECT e.event_index,asset_contract,beneficiary,native_amount,executed,(e.finalized OR f.recorded_at IS NOT NULL),e.observer_id::text,e.observed_at,(x.txid IS NOT NULL AND z.txid IS NULL)
  FROM sandbox_chain_events e LEFT JOIN sandbox_chain_finality f USING(environment,brand_id,network,txid,event_index)
- LEFT JOIN sandbox_chain_orphans x USING(environment,brand_id,network,txid,event_index)
- LEFT JOIN sandbox_chain_reinstatements z USING(environment,brand_id,network,txid,event_index)
- WHERE (environment,brand_id,network,txid)=($1,$2,$3,$4) ORDER BY event_index`, s.Environment, s.Brand, o.Network, *o.TXID)
+ LEFT JOIN LATERAL (
+     SELECT x.* FROM sandbox_chain_orphans x WHERE (x.environment,x.brand_id,x.network,x.txid,x.event_index)=(e.environment,e.brand_id,e.network,e.txid,e.event_index)
+     ORDER BY x.cycle DESC LIMIT 1
+ ) x ON true
+ LEFT JOIN sandbox_chain_reinstatements z ON (z.environment,z.brand_id,z.network,z.txid,z.event_index,z.cycle)=(x.environment,x.brand_id,x.network,x.txid,x.event_index,x.cycle)
+ WHERE (e.environment,e.brand_id,e.network,e.txid)=($1,$2,$3,$4) ORDER BY e.event_index`, s.Environment, s.Brand, o.Network, *o.TXID)
 	if err != nil {
 		return o, err
 	}

@@ -11,11 +11,19 @@ import (
 type SandboxCryptoEventKey struct {
 	TXID  string `json:"txid"`
 	Index int32  `json:"eventIndex"`
+	Cycle int32  `json:"cycle,omitempty"`
+}
+
+func (key SandboxCryptoEventKey) cycle() int32 {
+	if key.Cycle == 0 {
+		return 1
+	}
+	return key.Cycle
 }
 
 func (s VoucherStore) OrphanCryptoEvent(ctx context.Context, actor string, key SandboxCryptoEventKey) error {
 	key.TXID = strings.ToLower(key.TXID)
-	if !validSandboxTXID(key.TXID) || key.Index < 0 {
+	if !validSandboxTXID(key.TXID) || key.Index < 0 || key.Cycle < 0 {
 		return ErrInvalid
 	}
 	tx, err := s.begin(ctx)
@@ -26,27 +34,34 @@ func (s VoucherStore) OrphanCryptoEvent(ctx context.Context, actor string, key S
 	if err = s.treasuryRole(ctx, tx, actor, "evidence"); err != nil {
 		return err
 	}
-	var recorded, reinstated bool
-	var buyer *string
-	var account *string
+	var last int32
+	var closed bool
+	var buyer, account *string
 	var usd, available *int64
-	err = tx.QueryRow(ctx, `SELECT x.txid IS NOT NULL,y.txid IS NOT NULL,o.buyer_id::text,a.id::text,o.usd,a.balance-a.reserved
- FROM sandbox_chain_events e LEFT JOIN sandbox_chain_orphans x USING(environment,brand_id,network,txid,event_index)
- LEFT JOIN sandbox_chain_reinstatements y USING(environment,brand_id,network,txid,event_index)
- LEFT JOIN sandbox_crypto_reviews r USING(environment,brand_id,network,txid,event_index)
+	err = tx.QueryRow(ctx, `SELECT COALESCE(x.cycle,0),y.txid IS NOT NULL,o.buyer_id::text,a.id::text,o.usd,a.balance-a.reserved
+ FROM sandbox_chain_events e LEFT JOIN LATERAL (
+     SELECT x.* FROM sandbox_chain_orphans x WHERE (x.environment,x.brand_id,x.network,x.txid,x.event_index)=(e.environment,e.brand_id,e.network,e.txid,e.event_index)
+     ORDER BY x.cycle DESC LIMIT 1
+ ) x ON true
+ LEFT JOIN sandbox_chain_reinstatements y ON (y.environment,y.brand_id,y.network,y.txid,y.event_index,y.cycle)=(x.environment,x.brand_id,x.network,x.txid,x.event_index,x.cycle)
+ LEFT JOIN sandbox_crypto_reviews r ON (r.environment,r.brand_id,r.network,r.txid,r.event_index)=(e.environment,e.brand_id,e.network,e.txid,e.event_index)
  LEFT JOIN sandbox_crypto_orders o ON (o.environment,o.brand_id,o.id)=(r.environment,r.brand_id,r.order_id)
  LEFT JOIN ledger_accounts a ON (a.environment,a.brand_id,a.owner_id,a.currency)=(o.environment,o.brand_id,o.buyer_id,'USD')
  WHERE (e.environment,e.brand_id,e.network,e.txid,e.event_index)=($1,$2,'TRON',$3,$4)`, s.Environment, s.Brand, key.TXID, key.Index).
-		Scan(&recorded, &reinstated, &buyer, &account, &usd, &available)
+		Scan(&last, &closed, &buyer, &account, &usd, &available)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrMissing
 	}
-	if err == nil && reinstated {
-		return ErrConflict
-	}
-	if err != nil || recorded {
+	if err != nil {
 		return err
 	}
+	if key.cycle() <= last {
+		return nil
+	}
+	if key.cycle()-last != 1 || (last != 0 && !closed) {
+		return ErrConflict
+	}
+
 	var hold *string
 	var held int64
 	if account != nil && available != nil && usd != nil && buyer != nil && *available > 0 {
@@ -64,8 +79,8 @@ func (s VoucherStore) OrphanCryptoEvent(ctx context.Context, actor string, key S
 			hold = &id
 		}
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO sandbox_chain_orphans VALUES ($1,$2,'TRON',$3,$4,$5,$6,$7,$8)`,
-		s.Environment, s.Brand, key.TXID, key.Index, actor, s.now(), hold, held)
+	_, err = tx.Exec(ctx, `INSERT INTO sandbox_chain_orphans(environment,brand_id,network,txid,event_index,observer_id,recorded_at,hold_id,held_usd,cycle) VALUES ($1,$2,'TRON',$3,$4,$5,$6,$7,$8,$9)`,
+		s.Environment, s.Brand, key.TXID, key.Index, actor, s.now(), hold, held, key.cycle())
 	if err != nil {
 		return err
 	}
@@ -74,7 +89,7 @@ func (s VoucherStore) OrphanCryptoEvent(ctx context.Context, actor string, key S
 
 func (s VoucherStore) ReverseOrphanedCryptoCredit(ctx context.Context, actor string, key SandboxCryptoEventKey) (string, error) {
 	key.TXID = strings.ToLower(key.TXID)
-	if !validSandboxTXID(key.TXID) || key.Index < 0 {
+	if !validSandboxTXID(key.TXID) || key.Index < 0 || key.Cycle < 0 {
 		return "", ErrInvalid
 	}
 	tx, err := s.begin(ctx)
@@ -89,14 +104,19 @@ func (s VoucherStore) ReverseOrphanedCryptoCredit(ctx context.Context, actor str
 	var hold, recovery, existing *string
 	var reIncluded bool
 	var held, recovered, usd int64
-	err = tx.QueryRow(ctx, `SELECT x.observer_id::text,o.buyer_id::text,r.journal_id::text,x.hold_id::text,x.held_usd,o.usd,j.reference,y.txid IS NOT NULL,f.hold_id::text,COALESCE(f.amount,0)
+	err = tx.QueryRow(ctx, `SELECT x.observer_id::text,o.buyer_id::text,COALESCE(prior.journal_id,r.journal_id)::text,x.hold_id::text,x.held_usd,o.usd,j.reference,y.txid IS NOT NULL,f.hold_id::text,COALESCE(f.amount,0)
  FROM sandbox_chain_orphans x JOIN sandbox_crypto_reviews r USING(environment,brand_id,network,txid,event_index)
  JOIN sandbox_crypto_orders o ON (o.environment,o.brand_id,o.id)=(r.environment,r.brand_id,r.order_id)
- LEFT JOIN sandbox_chain_reversals v ON (v.environment,v.brand_id,v.network,v.txid,v.event_index)=(x.environment,x.brand_id,x.network,x.txid,x.event_index)
- LEFT JOIN sandbox_chain_reinclusions y ON (y.environment,y.brand_id,y.network,y.txid,y.event_index)=(x.environment,x.brand_id,x.network,x.txid,x.event_index)
- LEFT JOIN sandbox_chain_recovery_funds f ON (f.environment,f.brand_id,f.network,f.txid,f.event_index)=(x.environment,x.brand_id,x.network,x.txid,x.event_index)
+ LEFT JOIN sandbox_chain_reversals v ON (v.environment,v.brand_id,v.network,v.txid,v.event_index,v.cycle)=(x.environment,x.brand_id,x.network,x.txid,x.event_index,x.cycle)
+ LEFT JOIN sandbox_chain_reinclusions y ON (y.environment,y.brand_id,y.network,y.txid,y.event_index,y.cycle)=(x.environment,x.brand_id,x.network,x.txid,x.event_index,x.cycle)
+ LEFT JOIN sandbox_chain_recovery_funds f ON (f.environment,f.brand_id,f.network,f.txid,f.event_index,f.cycle)=(x.environment,x.brand_id,x.network,x.txid,x.event_index,x.cycle)
+ LEFT JOIN LATERAL (
+     SELECT prior.journal_id FROM sandbox_chain_reinstatements prior
+     WHERE (prior.environment,prior.brand_id,prior.network,prior.txid,prior.event_index)=(x.environment,x.brand_id,x.network,x.txid,x.event_index)
+     AND prior.cycle<x.cycle AND prior.journal_id IS NOT NULL ORDER BY prior.cycle DESC LIMIT 1
+ ) prior ON true
  LEFT JOIN journals j ON (j.environment,j.brand_id,j.id)=(v.environment,v.brand_id,v.journal_id)
- WHERE (x.environment,x.brand_id,x.network,x.txid,x.event_index)=($1,$2,'TRON',$3,$4)`, s.Environment, s.Brand, key.TXID, key.Index).
+ WHERE (x.environment,x.brand_id,x.network,x.txid,x.event_index,x.cycle)=($1,$2,'TRON',$3,$4,$5)`, s.Environment, s.Brand, key.TXID, key.Index, key.cycle()).
 		Scan(&observer, &buyer, &original, &hold, &held, &usd, &existing, &reIncluded, &recovery, &recovered)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrMissing
@@ -133,7 +153,7 @@ func (s VoucherStore) ReverseOrphanedCryptoCredit(ctx context.Context, actor str
 	if err != nil {
 		return "", err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO sandbox_chain_reversals VALUES ($1,$2,'TRON',$3,$4,$5,$6,$7)`, s.Environment, s.Brand, key.TXID, key.Index, actor, j.id, s.now())
+	_, err = tx.Exec(ctx, `INSERT INTO sandbox_chain_reversals VALUES ($1,$2,'TRON',$3,$4,$5,$6,$7,$8)`, s.Environment, s.Brand, key.TXID, key.Index, actor, j.id, s.now(), key.cycle())
 	if err != nil {
 		return "", err
 	}

@@ -16,6 +16,7 @@ type CryptoOrder = {
   reference?: string
   recoveryShortfall?: string
   recoveryEventIndex?: number
+  recoveryCycle?: number
 }
 
 export function SandboxCrypto() {
@@ -69,7 +70,7 @@ export function SandboxCrypto() {
       {order.recoveryShortfall && order.recoveryShortfall !== '0.000000' && <>
         <p>{t('cryptoRecoveryShortfall')} <Ltr>{order.recoveryShortfall} USD</Ltr></p>
         <button className="secondary" disabled={busy} onClick={() => void submit('/recovery-funds', {
-          txid: order.txid, eventIndex: order.recoveryEventIndex, amount: order.recoveryShortfall,
+          txid: order.txid, eventIndex: order.recoveryEventIndex, cycle: order.recoveryCycle, amount: order.recoveryShortfall,
         })}>{t('cryptoFundRecovery')}</button>
       </>}
       {(order.state === 'ordered' || order.state === 'exception') && <form className="finance-form" onSubmit={(event) => {

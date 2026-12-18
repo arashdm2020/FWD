@@ -10,7 +10,7 @@ import (
 
 func (s VoucherStore) ObserveCryptoReinclusion(ctx context.Context, actor string, key SandboxCryptoEventKey, block string) error {
 	key.TXID = strings.ToLower(key.TXID)
-	if !validSandboxTXID(key.TXID) || key.Index < 0 || !strings.HasPrefix(block, "SIM-") || !keyPattern.MatchString(block) {
+	if !validSandboxTXID(key.TXID) || key.Index < 0 || key.Cycle < 0 || !strings.HasPrefix(block, "SIM-") || !keyPattern.MatchString(block) {
 		return ErrInvalid
 	}
 	tx, err := s.begin(ctx)
@@ -23,8 +23,8 @@ func (s VoucherStore) ObserveCryptoReinclusion(ctx context.Context, actor string
 	}
 	var old *string
 	err = tx.QueryRow(ctx, `SELECT y.block_reference FROM sandbox_chain_orphans x LEFT JOIN sandbox_chain_reinclusions y
- USING(environment,brand_id,network,txid,event_index)
- WHERE (x.environment,x.brand_id,x.network,x.txid,x.event_index)=($1,$2,'TRON',$3,$4)`, s.Environment, s.Brand, key.TXID, key.Index).Scan(&old)
+ USING(environment,brand_id,network,txid,event_index,cycle)
+ WHERE (x.environment,x.brand_id,x.network,x.txid,x.event_index,cycle)=($1,$2,'TRON',$3,$4,$5)`, s.Environment, s.Brand, key.TXID, key.Index, key.cycle()).Scan(&old)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrMissing
 	}
@@ -37,7 +37,7 @@ func (s VoucherStore) ObserveCryptoReinclusion(ctx context.Context, actor string
 		}
 		return nil
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO sandbox_chain_reinclusions VALUES ($1,$2,'TRON',$3,$4,$5,$6,$7)`, s.Environment, s.Brand, key.TXID, key.Index, actor, block, s.now())
+	_, err = tx.Exec(ctx, `INSERT INTO sandbox_chain_reinclusions VALUES ($1,$2,'TRON',$3,$4,$5,$6,$7,$8)`, s.Environment, s.Brand, key.TXID, key.Index, actor, block, s.now(), key.cycle())
 	if err != nil {
 		return err
 	}
@@ -46,7 +46,7 @@ func (s VoucherStore) ObserveCryptoReinclusion(ctx context.Context, actor string
 
 func (s VoucherStore) ReviewCryptoReinclusion(ctx context.Context, actor string, key SandboxCryptoEventKey) (*string, error) {
 	key.TXID = strings.ToLower(key.TXID)
-	if !validSandboxTXID(key.TXID) || key.Index < 0 {
+	if !validSandboxTXID(key.TXID) || key.Index < 0 || key.Cycle < 0 {
 		return nil, ErrInvalid
 	}
 	tx, err := s.begin(ctx)
@@ -61,14 +61,14 @@ func (s VoucherStore) ReviewCryptoReinclusion(ctx context.Context, actor string,
 	var hold, recovery, buyer, reversal, reference *string
 	var reviewed bool
 	err = tx.QueryRow(ctx, `SELECT y.observer_id::text,x.hold_id::text,o.buyer_id::text,v.journal_id::text,z.txid IS NOT NULL,j.reference,f.hold_id::text
- FROM sandbox_chain_reinclusions y JOIN sandbox_chain_orphans x USING(environment,brand_id,network,txid,event_index)
- LEFT JOIN sandbox_chain_reversals v USING(environment,brand_id,network,txid,event_index)
- LEFT JOIN sandbox_chain_reinstatements z USING(environment,brand_id,network,txid,event_index)
- LEFT JOIN sandbox_chain_recovery_funds f USING(environment,brand_id,network,txid,event_index)
+ FROM sandbox_chain_reinclusions y JOIN sandbox_chain_orphans x USING(environment,brand_id,network,txid,event_index,cycle)
+ LEFT JOIN sandbox_chain_reversals v USING(environment,brand_id,network,txid,event_index,cycle)
+ LEFT JOIN sandbox_chain_reinstatements z USING(environment,brand_id,network,txid,event_index,cycle)
+ LEFT JOIN sandbox_chain_recovery_funds f USING(environment,brand_id,network,txid,event_index,cycle)
  LEFT JOIN sandbox_crypto_reviews r USING(environment,brand_id,network,txid,event_index)
  LEFT JOIN sandbox_crypto_orders o ON (o.environment,o.brand_id,o.id)=(r.environment,r.brand_id,r.order_id)
  LEFT JOIN journals j ON (j.environment,j.brand_id,j.id)=(z.environment,z.brand_id,z.journal_id)
- WHERE (y.environment,y.brand_id,y.network,y.txid,y.event_index)=($1,$2,'TRON',$3,$4)`, s.Environment, s.Brand, key.TXID, key.Index).
+ WHERE (y.environment,y.brand_id,y.network,y.txid,y.event_index,cycle)=($1,$2,'TRON',$3,$4,$5)`, s.Environment, s.Brand, key.TXID, key.Index, key.cycle()).
 		Scan(&observer, &hold, &buyer, &reversal, &reviewed, &reference, &recovery)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrMissing
@@ -107,7 +107,7 @@ func (s VoucherStore) ReviewCryptoReinclusion(ctx context.Context, actor string,
 			}
 		}
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO sandbox_chain_reinstatements VALUES ($1,$2,'TRON',$3,$4,$5,$6,$7)`, s.Environment, s.Brand, key.TXID, key.Index, actor, journalID, s.now())
+	_, err = tx.Exec(ctx, `INSERT INTO sandbox_chain_reinstatements VALUES ($1,$2,'TRON',$3,$4,$5,$6,$7,$8)`, s.Environment, s.Brand, key.TXID, key.Index, actor, journalID, s.now(), key.cycle())
 	if err != nil {
 		return nil, err
 	}

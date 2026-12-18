@@ -42,7 +42,7 @@ Migration 015 adds immutable orders, claims, fixture events, finality observatio
 
 The review transaction writes the external allocation, wallet journal, reviewer decision and outbox event together. The database uniquely constrains allocated network, TXID and event index. Exceptions retain the original claim and provider observation. The browser supports opening an order, filing a TXID and reading the status and journal reference in English web and Persian simulated Telegram sessions.
 
-Open crypto cases include a second reorganization of the same reinstated event, external recovery of an unfunded shortfall, and the remaining asset and network routes. Fixture observation time determines the late-receipt exception in this route. Provider receipt time and operator workflows must be completed for additional routes.
+Open crypto cases include external recovery of an unfunded shortfall, and the remaining asset and network routes. Fixture observation time determines the late-receipt exception in this route. Provider receipt time and operator workflows must be completed for additional routes.
 
 Migration 016 preserves existing claims and reviews as attempt 1. After an exception, the buyer can submit a corrected TXID against the current attempt. The reviewer must supply the attempt being reviewed. Concurrent corrections against the same version share one decision and a stale review cannot credit the replacement.
 
@@ -50,4 +50,8 @@ The evidence role can report an orphaned fixture event. Before credit, the revie
 
 Migration 017 records a buyer's exact consent for recovery shortfalls and one reviewed reinstatement per orphaned event. Reviewers cannot reverse a shortfall until the original exposure hold and the buyer's recovery hold cover the receipt. An unfunded shortfall remains disputed. The system does not create an overdraft or automatically collect unrelated balances. Buyer consent and review are bound to the event, and all prior allocation and reversal records are retained.
 
-For a finalized TRON fixture event that returns to the chain, the evidence operator submits its synthetic block reference and a separate reviewer approves reinstatement. Before credit, this allows a corrected claim to be evaluated against the restored evidence. Before reversal, reinstatement releases the original and recovery holds. After reversal, it creates exactly one corrective journal linked to the reversal. A further orphan report after reinstatement requires operator escalation and is rejected by this Sandbox flow rather than overwriting evidence.
+For a finalized TRON fixture event that returns to the chain, the evidence operator submits its synthetic block reference and a separate reviewer approves reinstatement. Before credit, this allows a corrected claim to be evaluated against the restored evidence. Before reversal, reinstatement releases the original and recovery holds. After reversal, it creates exactly one corrective journal linked to the reversal. Migration 018 preserves existing lifecycle records as cycle 1. Submit the next cycle with a new orphan report only after the previous cycle closes. Keep the same cycle on every retry, recovery consent and reviewer decision. Each reversal corrects the latest effective credit journal, and a reinstatement corrects its own cycle reversal. A cycle without a reversal releases its holds without posting.
+
+Visa and Mastercard — Deferred by owner — خارج از محدودهٔ فعلی. Domestic card-to-card, the Iranian gateway, and associated bank settlement remain in overall Phase 5 scope.
+
+Prior Section 44 and backup restore evidence was verified on `3e024098bf99399ca60952d21ea951a911d6a15c`. These drills were not repeated for migration 018.

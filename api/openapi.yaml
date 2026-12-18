@@ -2392,6 +2392,12 @@ paths:
               - txid
               - eventIndex
               properties:
+                cycle:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                  default: 1
+                  description: Cycle of this chain event. Keep it fixed for retries; use the next cycle for a new orphan report after reinstatement.
                 txid:
                   type: string
                   pattern: ^[0-9a-fA-F]{64}$
@@ -2423,6 +2429,12 @@ paths:
               - txid
               - eventIndex
               properties:
+                cycle:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                  default: 1
+                  description: Cycle of this chain event. Keep it fixed for retries; use the next cycle for a new orphan report after reinstatement.
                 txid:
                   type: string
                   pattern: ^[0-9a-fA-F]{64}$
@@ -2463,6 +2475,12 @@ paths:
               - eventIndex
               - amount
               properties:
+                cycle:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                  default: 1
+                  description: Cycle of this chain event. Keep it fixed for retries; use the next cycle for a new orphan report after reinstatement.
                 txid:
                   type: string
                   pattern: ^[0-9a-fA-F]{64}$
@@ -2497,6 +2515,12 @@ paths:
               - eventIndex
               - blockReference
               properties:
+                cycle:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                  default: 1
+                  description: Cycle of this chain event. Keep it fixed for retries; use the next cycle for a new orphan report after reinstatement.
                 txid:
                   type: string
                   pattern: ^[0-9a-fA-F]{64}$
@@ -2531,6 +2555,12 @@ paths:
               - txid
               - eventIndex
               properties:
+                cycle:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                  default: 1
+                  description: Cycle of this chain event. Keep it fixed for retries; use the next cycle for a new orphan report after reinstatement.
                 txid:
                   type: string
                   pattern: ^[0-9a-fA-F]{64}$
@@ -2745,6 +2775,10 @@ components:
       - id
       - state
       properties:
+        recoveryCycle:
+          type: integer
+          minimum: 1
+          description: Cycle to send with recovery funding consent.
         recoveryEventIndex:
           type: integer
           minimum: 0

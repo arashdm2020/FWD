@@ -331,6 +331,143 @@ func TestSandboxCryptoDeposits(t *testing.T) {
 	}
 	check(t, recipientWallet[0].Available, decimal(available))
 
+	// Cycle 1 is closed. Delayed retries must resolve to cycle 1 while
+	// concurrent observations for cycle 2 open exactly one new exposure.
+	second := partial
+	second.Cycle = 2
+	firstRestoration := refs[0]
+	var orphanErrors [2]error
+	for i := range orphanErrors {
+		wg.Go(func() { orphanErrors[i] = s.OrphanCryptoEvent(ctx, testManager, second) })
+	}
+	wg.Wait()
+	for _, err := range orphanErrors {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = s.OrphanCryptoEvent(ctx, testManager, partial); err != nil {
+		t.Fatal(err)
+	}
+	oldRef, err := s.ReviewCryptoReinclusion(ctx, testReviewer, partial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, *oldRef, firstRestoration)
+	recipientWallet, err = s.Wallet(ctx, recipientID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, recipientWallet[0].Available, decimal(available-12*units))
+	secondReversal, err := s.ReverseOrphanedCryptoCredit(ctx, testReviewer, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := s.ReverseOrphanedCryptoCredit(ctx, testReviewer, second); err != nil || again != secondReversal {
+		t.Fatalf("second reversal replay: %s %v", again, err)
+	}
+	for range 2 {
+		if err = s.ObserveCryptoReinclusion(ctx, testManager, second, "SIM-REINCLUDED-SECOND-CYCLE"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	secondRestoration, err := s.ReviewCryptoReinclusion(ctx, testReviewer, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := s.ReviewCryptoReinclusion(ctx, testReviewer, second); err != nil || *again != *secondRestoration {
+		t.Fatalf("second reinstatement replay: %v %v", again, err)
+	}
+	for child, parent := range map[string]string{secondReversal: firstRestoration, *secondRestoration: secondReversal} {
+		var actual string
+		err = db.QueryRow(ctx, `SELECT p.reference FROM journals j JOIN journals p ON p.id=j.corrects WHERE j.reference=$1`, child).Scan(&actual)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, actual, parent)
+	}
+	var cycles, reversals, reinstatements, notices int
+	err = db.QueryRow(ctx, `SELECT
+ (SELECT count(*) FROM sandbox_chain_orphans WHERE txid=$1 AND event_index=1),
+ (SELECT count(*) FROM sandbox_chain_reversals WHERE txid=$1 AND event_index=1),
+ (SELECT count(*) FROM sandbox_chain_reinstatements WHERE txid=$1 AND event_index=1),
+ (SELECT count(*) FROM financial_outbox f JOIN journals j ON j.id=f.journal_id WHERE j.reference IN ($2,$3) AND event_type IN ('deposit.reinstated','deposit.reversed'))`, txid, secondReversal, *secondRestoration).Scan(&cycles, &reversals, &reinstatements, &notices)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, cycles, 2)
+	check(t, reversals, 2)
+	check(t, reinstatements, 2)
+	check(t, notices, 2)
+	recipientWallet, err = s.Wallet(ctx, recipientID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, recipientWallet[0].Available, decimal(available))
+	restored, err = s.ReviewCryptoOrder(ctx, testReviewer, orders[1].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, *restored.Reference, *secondRestoration)
+
+	// Competing reservations cannot spend the same exposure. Whichever
+	// transaction wins, re-inclusion only releases this cycle's hold.
+	third := second
+	third.Cycle++
+	var payoutHold string
+	var payoutErr, orphanErr error
+	wg.Go(func() {
+		tx, err := s.begin(ctx)
+		if err != nil {
+			payoutErr = err
+			return
+		}
+		defer tx.Rollback(ctx)
+		payoutHold, payoutErr = s.reserveInTx(ctx, tx, recipientID, "USD", available-5*units, nil)
+		if payoutErr == nil {
+			payoutErr = tx.Commit(ctx)
+		}
+	})
+	wg.Go(func() { orphanErr = s.OrphanCryptoEvent(ctx, testManager, third) })
+	wg.Wait()
+	if orphanErr != nil {
+		t.Fatal(orphanErr)
+	}
+	if payoutErr != nil && !errors.Is(payoutErr, ErrFunds) {
+		t.Fatal(payoutErr)
+	}
+	disputed, err = s.ReviewCryptoOrder(ctx, testReviewer, orders[1].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, *disputed.RecoveryCycle, int32(3))
+	expectedShortfall := "0.000000"
+	if payoutErr == nil {
+		expectedShortfall = "7.000000"
+	}
+	check(t, *disputed.RecoveryShortfall, expectedShortfall)
+	if err = s.ObserveCryptoReinclusion(ctx, testManager, third, "SIM-REINCLUDED-THIRD-CYCLE"); err != nil {
+		t.Fatal(err)
+	}
+	if ref, err := s.ReviewCryptoReinclusion(ctx, testReviewer, third); err != nil || ref != nil {
+		t.Fatalf("expected release without posting, got %v %v", ref, err)
+	}
+	if payoutErr == nil {
+		if _, err = s.resolveHold(ctx, recipientID, payoutHold, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recipientWallet, err = s.Wallet(ctx, recipientID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, recipientWallet[0].Available, decimal(available))
+	restored, err = s.ReviewCryptoOrder(ctx, testReviewer, orders[1].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, *restored.Reference, *secondRestoration)
+
 	// Re-inclusion before reversal releases the receipt hold without posting a second credit.
 	beforeReversal := SandboxCryptoEventKey{TXID: winningTXID}
 	if err = s.OrphanCryptoEvent(ctx, testManager, beforeReversal); err != nil {
