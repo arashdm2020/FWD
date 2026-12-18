@@ -62,3 +62,12 @@ Prior Section 44 and backup restore evidence was verified on `3e024098bf99399ca6
 Phonatic automated verification and the Iranian gateway — Deferred by owner — pending provider approval. Operator deposit settings expose a reserved provider slot as pending approval and disabled. Provider identifiers and integration contracts are pending official documentation. Visa and Mastercard remain deferred by owner.
 
 The active Sandbox acceptance path is manual card-to-card. Configure the synthetic destination with `FWD_SANDBOX_MANUAL_DEPOSIT_CARD`. Each order snapshots the destination card, IRR amount, quote and policy version. The buyer uploads a PNG or JPEG receipt with its bank transaction reference. A treasury evidence operator enters the independently observed reference, amount and destination card from the statement, with a reason. The reference is the canonical bank transaction identity and is unique across manual allocations within the brand. An independent reviewer records the decision. A credited order returns its journal reference in history. Existing fixture-only deposits keep their historical rules for Section 44.
+
+
+### Direct Sandbox payout
+
+Migration 020 adds wallet, quote, network fee and transaction-hash snapshots. Configure the optional direct fixture with `FWD_SANDBOX_PAYOUT_WALLET` and `FWD_SANDBOX_PAYOUT_SIGNING_KEY_FILE`. The latter points to a mode-0600 server-side file containing a 32-byte synthetic Ed25519 seed. The public wallet identifier must match the key. The only configured direct route is synthetic USDT on TRON with synthetic TRX as its native fee asset. Seed both inventory rows independently before attempting a withdrawal. The existing zero-fee Section 44 fixture remains available without the optional signer configuration.
+
+The Sandbox node records independent receipts keyed by transaction hash. The service commits intent, signer address and expected hash before broadcast. On a timeout, reviewers consult the receipt for the same hash. They cannot dispatch again or release funds on missing evidence. Actual native fee usage is recorded and unused allowance returns to inventory. Wallet debit continues under the existing withdrawal-fee policy.
+
+The node and quote interfaces are the integration boundaries for owner-supplied RPC and rate configuration. A live TRON transaction codec, owner RPC wiring, additional wallet/asset routes and non-parity conversion remain open. The in-process node uses synthetic signing and transactions only.

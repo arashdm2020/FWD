@@ -58,6 +58,13 @@ func run() error {
 		return errors.New("could not initialize Sandbox voucher keys")
 	}
 	vouchers := finance.VoucherStore{Store: finance.Store{DB: db, Scope: identity.Scope{Environment: config.Environment, Brand: "fwd"}}, Keys: keys}
+	if keyFile := os.Getenv("FWD_SANDBOX_PAYOUT_SIGNING_KEY_FILE"); keyFile != "" {
+		vouchers.DirectPayout, err = finance.LoadSandboxDirectPayout(vouchers.Store, os.Getenv("FWD_SANDBOX_PAYOUT_WALLET"), keyFile)
+		if err != nil {
+			return errors.New("invalid Sandbox payout signing configuration")
+		}
+	}
+
 	workerDone := make(chan struct{})
 	workerCtx, stopWorker := context.WithCancel(ctx)
 	go func() { defer close(workerDone); runVoucherSchedule(workerCtx, vouchers) }()

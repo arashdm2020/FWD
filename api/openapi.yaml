@@ -3028,7 +3028,7 @@ components:
           type: boolean
     SandboxPayout:
       type: object
-      required: [id, state, gross, fee, net, destination, expiresAt]
+      required: [id, state, gross, fee, net, destination, expiresAt, policyVersion]
       properties:
         id:
           type: string
@@ -3050,6 +3050,37 @@ components:
         reference:
           type: string
           description: Posted journal reference for a confirmed payout.
+        policyVersion:
+          type: integer
+        sourceWallet:
+          type: string
+          description: Public address of the configured synthetic signing wallet.
+        asset:
+          type: string
+        network:
+          type: string
+        quoteAt:
+          type: string
+          format: date-time
+        quoteExpiresAt:
+          type: string
+          format: date-time
+        rate:
+          type: string
+        rateSource:
+          type: string
+        networkFeeAsset:
+          type: string
+        networkFeeEstimate:
+          type: string
+        networkFeeActual:
+          type: string
+        liquidityReason:
+          type: string
+          enum: [payout_asset, network_fee]
+        txHash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
     MerchantResult:
       type: object
       required:
