@@ -57,3 +57,48 @@ remains pending.
 
 Historical sandbox migrations remain unchanged.
 Production migration and runtime activation remain blocked.
+
+## Production transfer authorization
+
+The transfer authorization candidate introduces:
+
+- Production-only transfer journal structure validation.
+- Mandatory binding to a unique transfer preview.
+- Sender and recipient account ownership validation.
+- Currency, principal, fee and total validation.
+- Deferred economic consistency checks before commit.
+- Rejection of fee-funded and self-directed transfers.
+
+Validated against the complete 20-migration production
+foundation on isolated PostgreSQL 17.
+
+Regression test:
+db/security/tests/transfer-authorization.sql
+
+Acceptance results:
+
+- Missing preview: rejected.
+- Fee account debit: rejected.
+- Preview amount mismatch: rejected.
+- Self-transfer: rejected.
+- Unbalanced journal: rejected.
+- Valid transfer: accepted.
+- Direct balance mutation: denied.
+- Ledger conservation: verified.
+- Disposable fixture rollback: verified.
+
+Remaining security requirements:
+
+- Independent active fee policy enforcement.
+- Preview creation and expiry authorization.
+- Authenticated actor binding.
+- Operation-specific posting privileges.
+- Removal of unrestricted runtime journal creation.
+- Protection against alternate journal-kind abuse.
+- Restricted-role HTTP integration acceptance.
+
+These controls are not yet a complete production
+financial authorization boundary.
+
+Production deployment remains prohibited until
+the remaining requirements are satisfied.
