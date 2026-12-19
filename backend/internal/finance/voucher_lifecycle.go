@@ -285,8 +285,7 @@ func (s VoucherStore) claim(ctx context.Context, tx pgx.Tx, actor, code string, 
 		return voucherEffect{}, ErrMissing
 	}
 	var id string
-	err := tx.QueryRow(ctx, `SELECT id::text FROM vouchers WHERE (environment,brand_id,key_version,digest)=($1,$2,1,$3)`,
-		s.Environment, s.Brand, s.Keys.digest(s.Environment+"/"+s.Brand, code)).Scan(&id)
+	err := s.lookupVoucherCode(ctx, tx, code, &id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return voucherEffect{}, ErrMissing
 	}

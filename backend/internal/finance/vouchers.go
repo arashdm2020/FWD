@@ -22,6 +22,7 @@ var (
 type VoucherStore struct {
 	Store
 	Keys             *VoucherKeys
+	Keyring          *VoucherKeyring
 	DispatchDisabled bool
 	DirectPayout     *SandboxDirectPayout
 	Clock            func() time.Time
@@ -157,10 +158,14 @@ func (s VoucherStore) create(ctx context.Context, tx pgx.Tx, v Voucher) (Voucher
 	if v.Root == "" {
 		v.Root = v.ID
 	}
+	version, keys, err := s.activeVoucherKeys()
+	if err != nil {
+		return v, err
+	}
 	for range 4 {
 		code := voucherCode(v.Kind)
-		digest := s.Keys.digest(s.Environment+"/"+s.Brand, code)
-		envelope, err := s.Keys.encrypt(code, digest)
+		digest := keys.digest(s.Environment+"/"+s.Brand, code)
+		envelope, err := keys.encrypt(code, digest)
 		if err != nil {
 			return v, err
 		}
@@ -168,10 +173,10 @@ func (s VoucherStore) create(ctx context.Context, tx pgx.Tx, v Voucher) (Voucher
 		err = tx.QueryRow(ctx, `INSERT INTO vouchers
             (environment,brand_id,id,owner_id,beneficiary_id,issuer_id,root_id,parent_id,amount,currency,kind,expires_at,
              depth,transfer_count,key_version,digest,envelope,masked)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,1,$15,$16,$17)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
             ON CONFLICT (environment,brand_id,key_version,digest) DO NOTHING RETURNING id::text`,
 			s.Environment, s.Brand, v.ID, v.Owner, v.Beneficiary, v.Issuer, v.Root, v.Parent, v.value, v.Currency, v.Kind, v.Expires,
-			v.Depth, v.Transfers, digest, envelope, v.Masked).Scan(&v.ID)
+			v.Depth, v.Transfers, version, digest, envelope, v.Masked).Scan(&v.ID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
@@ -209,14 +214,15 @@ func (s VoucherStore) Command(ctx context.Context, actor, session, key string, i
 	input.VoucherID = strings.ToLower(input.VoucherID)
 	input.RelatedID = strings.ToLower(input.RelatedID)
 	input.Code = strings.ToUpper(strings.TrimSpace(input.Code))
-	if s.Keys == nil {
-		return VoucherResult{}, ErrPolicy
+	intentKeys, err := s.voucherKeysForVersion(1)
+	if err != nil {
+		return VoucherResult{}, err
 	}
 	canonical, err := json.Marshal(input)
 	if err != nil {
 		return VoucherResult{}, err
 	}
-	sum := s.Keys.hmac("voucher-intent:v1", s.Environment+"/"+s.Brand, string(canonical))
+	sum := intentKeys.hmac("voucher-intent:v1", s.Environment+"/"+s.Brand, string(canonical))
 	tx, err := s.begin(ctx)
 	if err != nil {
 		return VoucherResult{}, err
@@ -287,7 +293,13 @@ type voucherAccounts struct {
 func (s VoucherStore) accounts(ctx context.Context, tx pgx.Tx, actor, currency string) (voucherAccounts, error) {
 	var out voucherAccounts
 	rows, err := tx.Query(ctx, `SELECT id::text,purpose,balance-reserved FROM ledger_accounts
-        WHERE (environment,brand_id,currency)=($1,$2,$3) AND (owner_id=$4 OR purpose IN ('voucher','fee'))
+        WHERE (environment,brand_id,currency)=($1,$2,$3)
+          AND service_id IS NULL
+          AND (
+              (purpose='wallet' AND owner_id=$4)
+              OR
+              (purpose IN ('voucher','fee') AND owner_id IS NULL)
+          )
         ORDER BY id FOR UPDATE`, s.Environment, s.Brand, currency, actor)
 	if err != nil {
 		return out, err
@@ -301,10 +313,19 @@ func (s VoucherStore) accounts(ctx context.Context, tx pgx.Tx, actor, currency s
 		}
 		switch purpose {
 		case "wallet":
+			if out.wallet != "" {
+				return out, ErrPolicy
+			}
 			out.wallet, out.available = id, available
 		case "voucher":
+			if out.control != "" {
+				return out, ErrPolicy
+			}
 			out.control = id
 		case "fee":
+			if out.fee != "" {
+				return out, ErrPolicy
+			}
 			out.fee = id
 		}
 	}

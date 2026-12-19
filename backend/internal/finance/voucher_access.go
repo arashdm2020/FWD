@@ -83,10 +83,11 @@ func (s VoucherStore) Reveal(ctx context.Context, actor, session, id string) (st
         WHERE (environment,brand_id,id)=($1,$2,$3)`, s.Environment, s.Brand, v.ID).Scan(&version, &digest, &envelope); err != nil {
 		return "", err
 	}
-	if version != 1 {
-		return "", ErrPolicy
+	keys, err := s.voucherKeysForVersion(version)
+	if err != nil {
+		return "", err
 	}
-	code, err := s.Keys.decrypt(envelope, digest)
+	code, err := keys.decrypt(envelope, digest)
 	if err != nil {
 		return "", err
 	}
