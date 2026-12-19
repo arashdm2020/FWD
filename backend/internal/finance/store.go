@@ -155,6 +155,9 @@ func (s Store) Resolve(ctx context.Context, actor, recipient string) (Party, err
 func supportedCurrency(currency string) bool { return currency == "USD" || currency == "EUR" }
 
 func (s Store) Preview(ctx context.Context, actor, recipientID, currency, value string) (Quote, error) {
+	if s.Environment == "production" {
+		return Quote{}, ErrInvalid
+	}
 	amount, err := parseAmount(value)
 	if err != nil || !supportedCurrency(currency) || !uuidPattern.MatchString(recipientID) {
 		return Quote{}, ErrInvalid
@@ -198,6 +201,9 @@ func (s Store) Preview(ctx context.Context, actor, recipientID, currency, value 
 }
 
 func (s Store) Confirm(ctx context.Context, actor, preview, key string) (Receipt, error) {
+	if s.Environment == "production" {
+		return Receipt{}, ErrInvalid
+	}
 	if !uuidPattern.MatchString(preview) || !keyPattern.MatchString(key) {
 		return Receipt{}, ErrInvalid
 	}

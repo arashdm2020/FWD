@@ -27,6 +27,12 @@ DECLARE
     v_journal uuid;
 
     v_entropy text;
+    v_random bytea;
+    v_index integer;
+    v_bit integer;
+    v_symbol integer;
+    v_alphabet constant text :=
+        '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
     v_reference text;
 
     v_fingerprint bytea;
@@ -238,16 +244,40 @@ BEGIN
     -- Allocate a unique public financial reference.
 
     FOR v_attempt IN 1..4 LOOP
-        v_entropy := upper(
-            replace(gen_random_uuid()::text,'-','')
+        v_random := sha256(
+            uuid_send(gen_random_uuid())
+            || uuid_send(gen_random_uuid())
         );
+
+        v_entropy := '';
+
+        FOR v_index IN 0..17 LOOP
+            v_symbol := 0;
+
+            FOR v_bit IN 0..4 LOOP
+                v_symbol := v_symbol * 2 +
+                    (
+                        (
+                            get_byte(
+                                v_random,
+                                (v_index*5+v_bit)/8
+                            )
+                            >>
+                            (7-(v_index*5+v_bit)%8)
+                        ) & 1
+                    );
+            END LOOP;
+
+            v_entropy := v_entropy ||
+                substr(v_alphabet,v_symbol+1,1);
+        END LOOP;
 
         v_reference :=
             'TR-' ||
             substr(v_entropy,1,8) || '-' ||
             substr(v_entropy,9,3) || '-' ||
-            substr(v_entropy,14,2) || '-' ||
-            substr(v_entropy,17,5);
+            substr(v_entropy,12,2) || '-' ||
+            substr(v_entropy,14,5);
 
         INSERT INTO public.public_financial_references
         VALUES (

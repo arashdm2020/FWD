@@ -29,6 +29,24 @@ func (api API) financialRoutes(mux *http.ServeMux) {
 		if !decodeFinancial(w, r, &input) {
 			return
 		}
+		if api.finance.Environment == "production" {
+			cookie, err := r.Cookie(cookieName)
+			if err != nil {
+				failure(w, 401, "unauthenticated")
+				return
+			}
+
+			result, err := api.finance.ProductionPreview(
+				r.Context(), cookie.Value,
+				input.RecipientID,
+				input.Currency,
+				input.Amount,
+			)
+
+			financialResponse(w, 201, result, err)
+			return
+		}
+
 		result, err := api.finance.Preview(r.Context(), actor, input.RecipientID, input.Currency, input.Amount)
 		financialResponse(w, 201, result, err)
 	}))
@@ -39,6 +57,23 @@ func (api API) financialRoutes(mux *http.ServeMux) {
 		if !decodeFinancial(w, r, &input) {
 			return
 		}
+		if api.finance.Environment == "production" {
+			cookie, err := r.Cookie(cookieName)
+			if err != nil {
+				failure(w, 401, "unauthenticated")
+				return
+			}
+
+			result, err := api.finance.ProductionConfirm(
+				r.Context(), cookie.Value,
+				input.PreviewID,
+				r.Header.Get("Idempotency-Key"),
+			)
+
+			financialResponse(w, 200, result, err)
+			return
+		}
+
 		result, err := api.finance.Confirm(r.Context(), actor, input.PreviewID, r.Header.Get("Idempotency-Key"))
 		financialResponse(w, 200, result, err)
 	}))
@@ -98,6 +133,8 @@ func financialResponse(w http.ResponseWriter, status int, value any, err error) 
 	switch {
 	case err == nil:
 		write(w, status, value)
+	case errors.Is(err, finance.ErrUnauthenticated):
+		failure(w, 401, "unauthenticated")
 	case errors.Is(err, finance.ErrInvalid):
 		failure(w, 422, "invalid_transfer")
 	case errors.Is(err, finance.ErrMissing):
