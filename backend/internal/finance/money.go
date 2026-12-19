@@ -29,10 +29,17 @@ func parseAmount(value string) (int64, error) {
 }
 
 func decimal(value int64) string {
-	return fmt.Sprintf("%d.%06d", value/units, value%units)
+	whole, fraction := value/units, value%units
+	if value < 0 {
+		return fmt.Sprintf("-%d.%06d", -whole, -fraction)
+	}
+	return fmt.Sprintf("%d.%06d", whole, fraction)
 }
 
 func charge(amount int64, basisPoints int) (int64, int64, error) {
+	if amount <= 0 || basisPoints < 0 || basisPoints > 10000 {
+		return 0, 0, ErrInvalid
+	}
 	n := new(big.Int).Mul(big.NewInt(amount), big.NewInt(int64(basisPoints)))
 	fee, remainder := new(big.Int), new(big.Int)
 	fee.QuoRem(n, big.NewInt(10000), remainder)

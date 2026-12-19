@@ -100,7 +100,10 @@ func (p policy) rate(tier string) int {
 func (s Store) Wallet(ctx context.Context, actor string) ([]Balance, error) {
 	rows, err := s.DB.Query(ctx, `SELECT a.currency,a.balance-a.reserved,a.reserved FROM ledger_accounts a
         JOIN wallets w ON (a.environment,a.brand_id,a.owner_id)=(w.environment,w.brand_id,w.user_id)
-        WHERE (a.environment,a.brand_id,a.owner_id)=($1,$2,$3) AND w.enabled ORDER BY a.currency DESC`, s.Environment, s.Brand, actor)
+        WHERE (a.environment,a.brand_id,a.owner_id)=($1,$2,$3) AND w.enabled
+        AND a.purpose='wallet'
+        AND a.service_id IS NULL
+        ORDER BY a.currency DESC`, s.Environment, s.Brand, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +332,12 @@ func (s Store) lockTransferAccounts(ctx context.Context, tx pgx.Tx, actor, recip
 	var result transferAccounts
 	rows, err := tx.Query(ctx, `SELECT id::text,coalesce(owner_id::text,''),balance-reserved FROM ledger_accounts
         WHERE (environment,brand_id,currency)=($1,$2,$3)
-            AND (owner_id IN ($4,$5) OR purpose='fee') ORDER BY id FOR UPDATE`,
+            AND service_id IS NULL
+            AND (
+                (purpose='wallet' AND owner_id IN ($4,$5))
+                OR (purpose='fee' AND owner_id IS NULL)
+            )
+            ORDER BY id FOR UPDATE`,
 		s.Environment, s.Brand, currency, actor, recipient)
 	if err != nil {
 		return result, err

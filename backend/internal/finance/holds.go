@@ -46,6 +46,11 @@ func (s Store) reserve(ctx context.Context, actor, currency string, amount int64
 }
 
 func (s Store) reserveInTx(ctx context.Context, tx pgx.Tx, actor, currency string, amount int64, limit *quota) (string, error) {
+
+	if amount <= 0 || !supportedCurrency(currency) {
+		return "", ErrInvalid
+	}
+
 	var err error
 
 	var account string
@@ -54,6 +59,8 @@ func (s Store) reserveInTx(ctx context.Context, tx pgx.Tx, actor, currency strin
 	err = tx.QueryRow(ctx, `SELECT a.id::text,a.balance-a.reserved,w.verified FROM ledger_accounts a
         JOIN wallets w ON (a.environment,a.brand_id,a.owner_id)=(w.environment,w.brand_id,w.user_id)
         WHERE (a.environment,a.brand_id,a.owner_id,a.currency)=($1,$2,$3,$4) AND w.enabled
+        AND a.purpose='wallet'
+        AND a.service_id IS NULL
         FOR UPDATE OF a FOR SHARE OF w`, s.Environment, s.Brand, actor, currency).Scan(&account, &available, &verified)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrMissing
