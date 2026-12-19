@@ -52,7 +52,7 @@ func run() error {
 	}
 	defer db.Close()
 	if len(os.Args) == 2 && os.Args[1] == "migrate" {
-		if err := migrations.Apply(startup, db); err != nil {
+		if err := migrations.ApplyForEnvironment(startup, db, config.Environment); err != nil {
 			return errors.New("database migration failed")
 		}
 		return nil

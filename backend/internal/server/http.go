@@ -36,7 +36,7 @@ func Handler(config Config, db *pgxpool.Pool, vouchers finance.VoucherStore) htt
 		write(w, 200, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		if !migrations.Ready(r.Context(), db) {
+		if !migrations.ReadyForEnvironment(r.Context(), db, config.Environment) {
 			failure(w, 503, "not_ready")
 			return
 		}
