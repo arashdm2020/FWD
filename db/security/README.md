@@ -102,3 +102,55 @@ financial authorization boundary.
 
 Production deployment remains prohibited until
 the remaining requirements are satisfied.
+
+## Operation-specific transfer execution
+
+Production wallet transfers use a dedicated
+SECURITY DEFINER execution boundary:
+
+public.execute_wallet_transfer(text,uuid,text)
+
+The execution principal is fwd_transfer_executor,
+a restricted NOLOGIN role.
+
+The runtime supplies the original session token,
+preview identifier and idempotency key.
+
+The database independently derives the actor,
+validates preview ownership, checks financial policy,
+locks the relevant accounts and posts the transfer.
+
+Journal creation, ledger entries, transfer binding,
+operation result and outbox insertion are atomic.
+
+Validated on disposable PostgreSQL 17 with the
+complete production foundation.
+
+Acceptance:
+
+- Invalid session rejection.
+- Foreign preview rejection.
+- Direct journal creation denial.
+- Direct reservation mutation denial.
+- Authorized transfer execution.
+- Identical idempotent retry.
+- Idempotency conflict rejection.
+- Consumed preview rejection.
+- Atomic posting and ledger conservation.
+- Complete fixture rollback.
+
+Regression test:
+db/security/tests/transfer-executor.sql
+
+Remaining requirements:
+
+- Go receipt contract compatibility.
+- Reference format compatibility.
+- Production runtime identity permissions.
+- Authorized preview creation.
+- Session token logging protection.
+- Concurrent execution acceptance.
+- Independent negative financial policy tests.
+- Authenticated HTTP integration.
+
+Production deployment remains prohibited.
