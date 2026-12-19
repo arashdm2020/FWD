@@ -1,0 +1,309 @@
+"use strict";
+
+const $ = id => document.getElementById(id);
+const telegram = window.Telegram?.WebApp;
+
+const translations = {
+    en: {
+        heading: "Authentication",
+        connecting: "Connecting...",
+        registration: "Choose your permanent FWD username.",
+        username: "Choose your username",
+        hint: "Your username cannot be changed.",
+        register: "Create account",
+        authenticated: "Identity verified.",
+        profile: "Your account",
+        logout: "Sign out",
+        retry: "Retry",
+        financial: "Financial services",
+        notice: "Financial operations are not enabled yet.",
+        openTelegram: "Open this application through @vchapp.",
+        expired: "Close and reopen the Mini App to authenticate again.",
+        unavailable: "Service temporarily unavailable.",
+        usernameTaken: "This username is unavailable.",
+        invalidUsername: "Invalid username.",
+        signedOut: "You have signed out.",
+        wrongEnvironment: "Production identity service is unavailable."
+    },
+
+    fa: {
+        heading: "احراز هویت",
+        connecting: "در حال اتصال...",
+        registration: "نام کاربری دائمی FWD خود را انتخاب کنید.",
+        username: "نام کاربری",
+        hint: "نام کاربری پس از ثبت قابل تغییر نیست.",
+        register: "ایجاد حساب",
+        authenticated: "هویت شما تأیید شد.",
+        profile: "حساب کاربری شما",
+        logout: "خروج از حساب",
+        retry: "تلاش مجدد",
+        financial: "خدمات مالی",
+        notice: "عملیات مالی هنوز فعال نشده است.",
+        openTelegram: "برنامه را از طریق ربات @vchapp باز کنید.",
+        expired: "برای ورود مجدد، برنامه را بسته و دوباره باز کنید.",
+        unavailable: "سرویس موقتاً در دسترس نیست.",
+        usernameTaken: "این نام کاربری در دسترس نیست.",
+        invalidUsername: "نام کاربری نامعتبر است.",
+        signedOut: "از حساب خارج شدید.",
+        wrongEnvironment: "سرویس احراز هویت در دسترس نیست."
+    }
+};
+
+let language =
+    navigator.language?.startsWith("fa") ? "fa" : "en";
+
+let busy = false;
+let currentStatus = "connecting";
+let authenticated = false;
+let signedOut = false;
+
+function text(key) {
+    return translations[language][key] || key;
+}
+
+function status(key) {
+    currentStatus = key;
+    $("status").textContent = text(key);
+}
+
+function renderLanguage() {
+    document.documentElement.lang = language;
+    document.documentElement.dir =
+        language === "fa" ? "rtl" : "ltr";
+
+    $("language").textContent =
+        language === "fa" ? "English" : "فارسی";
+
+    $("heading").textContent =
+        text(authenticated ? "profile" : "heading");
+
+    $("username-label").textContent = text("username");
+    $("username-hint").textContent = text("hint");
+    $("register").textContent = text("register");
+    $("logout").textContent = text("logout");
+    $("retry").textContent = text("retry");
+    $("balance-label").textContent = text("financial");
+    $("financial-notice").textContent = text("notice");
+
+    status(currentStatus);
+}
+
+function setBusy(value) {
+    busy = value;
+    $("register").disabled = value;
+    $("retry").disabled = value;
+    $("logout").disabled = value;
+}
+
+async function request(path, options = {}) {
+    const response = await fetch(path, {
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(12000),
+        ...options
+    });
+
+    let data = null;
+
+    if (response.status !== 204) {
+        data = await response.json().catch(() => null);
+    }
+
+    return {
+        status: response.status,
+        ok: response.ok,
+        data
+    };
+}
+
+function showProfile(profile) {
+    authenticated = true;
+
+    if (profile.locale === "fa" ||
+        profile.locale === "en") {
+        language = profile.locale;
+    }
+
+    $("registration").hidden = true;
+    $("retry").hidden = true;
+    $("profile").hidden = false;
+
+    $("display-name").textContent =
+        profile.displayName || profile.username;
+
+    $("profile-username").textContent =
+        "@" + profile.username;
+
+    status("authenticated");
+    renderLanguage();
+}
+
+async function authenticate(username = "") {
+    if (busy || signedOut) return;
+
+    if (!telegram?.initData) {
+        status("openTelegram");
+        return;
+    }
+
+    setBusy(true);
+    $("retry").hidden = true;
+
+    try {
+        const result = await request(
+            "/v1/auth/telegram",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    initData: telegram.initData,
+                    username
+                })
+            }
+        );
+
+        if (result.ok) {
+            const profile = await request("/v1/me");
+
+            if (!profile.ok || !profile.data) {
+                status("unavailable");
+                $("retry").hidden = false;
+                return;
+            }
+
+            showProfile(profile.data);
+            return;
+        }
+
+        const code = result.data?.error?.code;
+
+        switch (code) {
+            case "registration_required":
+                $("registration").hidden = false;
+                status("registration");
+                break;
+
+            case "username_unavailable":
+                $("registration").hidden = false;
+                status("usernameTaken");
+                break;
+
+            case "invalid_username":
+                $("registration").hidden = false;
+                status("invalidUsername");
+                break;
+
+            case "telegram_auth_consumed":
+            case "invalid_telegram_identity":
+                $("registration").hidden = true;
+                status("expired");
+                break;
+
+            default:
+                status("unavailable");
+                $("retry").hidden = false;
+        }
+    } catch {
+        status("unavailable");
+        $("retry").hidden = false;
+    } finally {
+        setBusy(false);
+    }
+}
+
+async function start() {
+    if (busy || signedOut) return;
+
+    status("connecting");
+
+    try {
+        const meta = await request("/v1/meta");
+
+        if (!meta.ok ||
+            meta.data?.environment !== "production") {
+
+            status("wrongEnvironment");
+            return;
+        }
+
+        const profile = await request("/v1/me");
+
+        if (profile.ok && profile.data) {
+            showProfile(profile.data);
+            return;
+        }
+
+        if (profile.status !== 401) {
+            status("unavailable");
+            $("retry").hidden = false;
+            return;
+        }
+
+        await authenticate();
+    } catch {
+        status("unavailable");
+        $("retry").hidden = false;
+    }
+}
+
+$("registration").addEventListener(
+    "submit",
+    event => {
+        event.preventDefault();
+
+        authenticate(
+            $("username").value.trim()
+        );
+    }
+);
+
+$("language").addEventListener("click", () => {
+    language = language === "fa" ? "en" : "fa";
+    renderLanguage();
+});
+
+$("retry").addEventListener("click", start);
+
+$("logout").addEventListener("click", async () => {
+    if (busy) return;
+
+    setBusy(true);
+
+    try {
+        const result = await request(
+            "/v1/session/logout",
+            { method: "POST" }
+        );
+
+        if (!result.ok) {
+            status("unavailable");
+            return;
+        }
+
+        signedOut = true;
+        authenticated = false;
+
+        $("profile").hidden = true;
+        $("registration").hidden = true;
+        $("retry").hidden = true;
+
+        $("display-name").textContent = "";
+        $("profile-username").textContent = "";
+
+        status("signedOut");
+        renderLanguage();
+    } catch {
+        status("unavailable");
+    } finally {
+        setBusy(false);
+    }
+});
+
+telegram?.ready();
+telegram?.expand();
+
+renderLanguage();
+start();

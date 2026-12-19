@@ -54,10 +54,21 @@ func Handler(config Config, db *pgxpool.Pool, vouchers finance.VoucherStore) htt
 		mux.HandleFunc("POST /v1/sandbox/sign-in/observer", api.signIn("sandbox-observer"))
 	}
 	mux.HandleFunc("POST /v1/session/logout", api.logout)
-	api.financialRoutes(mux)
-	api.voucherRoutes(mux)
-	api.merchantRoutes(mux)
-	api.manualTreasuryRoutes(mux)
+
+	if config.Environment == "sandbox" {
+		api.financialRoutes(mux)
+		api.voucherRoutes(mux)
+		api.merchantRoutes(mux)
+		api.manualTreasuryRoutes(mux)
+	}
+
+	if config.Environment == "production" &&
+		config.ProductionIdentityOnly {
+		mux.HandleFunc(
+			"POST /v1/auth/telegram",
+			api.telegramAuth(config.TelegramBotToken),
+		)
+	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var id [16]byte
@@ -94,6 +105,8 @@ func allowedMethod(path string, fixture bool) (string, bool) {
 	switch path {
 	case "/healthz", "/readyz", "/v1/meta", "/v1/me", "/v1/wallet", "/v1/activity", "/v1/receipt", "/v1/recipients/resolve", "/v1/vouchers", "/v1/vouchers/inbox", "/v1/vouchers/notices", "/v1/vouchers/history", "/v1/vip":
 		return "GET, HEAD", true
+	case "/v1/auth/telegram":
+		return "POST", true
 	case "/v1/session/logout", "/v1/transfers/preview", "/v1/transfers/confirm", "/v1/vouchers/preview", "/v1/vouchers/command", "/v1/vouchers/step-up", "/v1/vouchers/reveal":
 		return "POST", true
 	case "/v1/sandbox/sign-in/web", "/v1/sandbox/sign-in/telegram", "/v1/sandbox/sign-in/recipient", "/v1/sandbox/sign-in/merchant", "/v1/sandbox/sign-in/observer":

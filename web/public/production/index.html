@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta name="color-scheme" content="dark light">
+
+    <title>FWD — Digital Voucher</title>
+
+    <link rel="stylesheet"
+          href="/production/style.css">
+
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+    <script type="module"
+            src="/production/app.js"></script>
+</head>
+<body>
+    <main class="shell">
+        <header class="header">
+            <div class="brand">FWD</div>
+            <div class="subtitle">
+                Fixed-Value Dollar Voucher
+            </div>
+
+            <button id="language"
+                    class="secondary"
+                    type="button">فارسی</button>
+        </header>
+
+        <section class="panel">
+            <h1 id="heading">Authentication</h1>
+
+            <p id="status"
+               role="status"
+               aria-live="polite">
+                Connecting...
+            </p>
+
+            <form id="registration" hidden>
+                <label id="username-label"
+                       for="username">
+                    Choose your username
+                </label>
+
+                <input id="username"
+                       name="username"
+                       minlength="3"
+                       maxlength="32"
+                       pattern="[A-Za-z][A-Za-z0-9_]{2,31}"
+                       autocomplete="username"
+                       autocapitalize="none"
+                       spellcheck="false"
+                       required>
+
+                <p id="username-hint"
+                   class="hint">
+                    Your username cannot be changed.
+                </p>
+
+                <button id="register"
+                        type="submit">
+                    Create account
+                </button>
+            </form>
+
+            <section id="profile" hidden>
+                <div class="profile-name"
+                     id="display-name"></div>
+
+                <div class="profile-username"
+                     id="profile-username"></div>
+
+                <div class="balance-label"
+                     id="balance-label">
+                    Financial services
+                </div>
+
+                <div class="notice"
+                     id="financial-notice">
+                    Financial operations are not enabled yet.
+                </div>
+
+                <button id="logout"
+                        class="secondary"
+                        type="button">
+                    Sign out
+                </button>
+            </section>
+
+            <button id="retry"
+                    class="secondary"
+                    type="button"
+                    hidden>
+                Retry
+            </button>
+        </section>
+
+        <footer id="footer">
+            FWD Identity Service
+        </footer>
+    </main>
+</body>
+</html>

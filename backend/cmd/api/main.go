@@ -64,6 +64,10 @@ func run() error {
 	if keyPath == "" {
 		keyPath = ".fwd/sandbox.key"
 	}
+	if config.Environment == "production" {
+		return runProductionIdentity(config, db)
+	}
+
 	keys, err := finance.LoadSandboxVoucherKeys(keyPath)
 	if err != nil {
 		return errors.New("could not initialize Sandbox voucher keys")

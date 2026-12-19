@@ -11,12 +11,14 @@ import (
 )
 
 type Config struct {
-	Environment       string
-	FixtureAuth       bool
-	Origin            string
-	Addr              string
-	DatabaseURL       string
-	ManualDepositCard string
+	TelegramBotToken       string
+	ProductionIdentityOnly bool
+	Environment            string
+	FixtureAuth            bool
+	Origin                 string
+	Addr                   string
+	DatabaseURL            string
+	ManualDepositCard      string
 }
 
 func LoadConfig() (Config, error) {
@@ -32,7 +34,34 @@ func LoadConfig() (Config, error) {
 		DatabaseURL:       os.Getenv("DATABASE_URL"),
 		ManualDepositCard: setting("FWD_SANDBOX_MANUAL_DEPOSIT_CARD", "0000000000000000"),
 	}
+
+	if config.Environment == "production" {
+		config.ProductionIdentityOnly =
+			os.Getenv("FWD_PRODUCTION_MODE") == "identity-only"
+
+		tokenFile := os.Getenv("FWD_TELEGRAM_BOT_TOKEN_FILE")
+
+		if tokenFile == "" {
+			return Config{}, errors.New(
+				"Telegram bot token file is required",
+			)
+		}
+
+		data, err := os.ReadFile(tokenFile)
+
+		if err != nil {
+			return Config{}, errors.New(
+				"cannot read Telegram bot token file",
+			)
+		}
+
+		config.TelegramBotToken = strings.TrimSpace(
+			string(data),
+		)
+	}
+
 	return config, config.validate()
+
 }
 
 func (c Config) validate() error {
@@ -41,7 +70,19 @@ func (c Config) validate() error {
 		if c.FixtureAuth {
 			return errors.New("fixture authentication is forbidden in production")
 		}
-		return errors.New("production identity providers are not configured")
+
+		if !c.ProductionIdentityOnly {
+			return errors.New(
+				"production financial mode is not enabled",
+			)
+		}
+
+		if c.TelegramBotToken == "" {
+			return errors.New(
+				"Telegram identity provider is not configured",
+			)
+		}
+
 	case "sandbox":
 	default:
 		return errors.New("invalid FWD_ENV")
@@ -51,7 +92,23 @@ func (c Config) validate() error {
 		return errors.New("FWD_ORIGIN must be an exact HTTP origin")
 	}
 	host := origin.Hostname()
-	if (origin.Scheme != "http" && origin.Scheme != "https") || (host != "localhost" && host != "127.0.0.1" && host != "::1") {
+	if c.Environment == "production" {
+		if origin.Scheme != "https" ||
+			host == "localhost" ||
+			host == "127.0.0.1" ||
+			host == "::1" {
+			return errors.New(
+				"production requires an HTTPS origin",
+			)
+		}
+	}
+
+	if c.Environment == "sandbox" &&
+		((origin.Scheme != "http" &&
+			origin.Scheme != "https") ||
+			(host != "localhost" &&
+				host != "127.0.0.1" &&
+				host != "::1")) {
 		return errors.New("Sandbox requires a loopback HTTP or HTTPS origin")
 	}
 	if !strings.HasPrefix(c.DatabaseURL, "postgres://") && !strings.HasPrefix(c.DatabaseURL, "postgresql://") {
