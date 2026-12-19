@@ -29,6 +29,12 @@ type API struct {
 }
 
 func Handler(config Config, db *pgxpool.Pool, vouchers finance.VoucherStore) http.Handler {
+	return buildHandler(config, db, vouchers, false)
+}
+
+// Production financial routes remain disabled in the public runtime
+// until database authorization and deployment acceptance are complete.
+func buildHandler(config Config, db *pgxpool.Pool, vouchers finance.VoucherStore, productionFinance bool) http.Handler {
 	scope := identity.Scope{Environment: config.Environment, Brand: "fwd"}
 	api := API{config, identity.Store{DB: db, Scope: scope}, finance.Store{DB: db, Scope: scope}, vouchers, finance.MerchantStore{VoucherStore: vouchers}}
 	mux := http.NewServeMux()
@@ -55,8 +61,16 @@ func Handler(config Config, db *pgxpool.Pool, vouchers finance.VoucherStore) htt
 	}
 	mux.HandleFunc("POST /v1/session/logout", api.logout)
 
-	if config.Environment == "sandbox" {
+	if config.Environment == "sandbox" ||
+		(config.Environment == "production" &&
+			productionFinance &&
+			config.ProductionIdentityOnly &&
+			!config.FixtureAuth &&
+			config.TelegramBotToken != "") {
 		api.financialRoutes(mux)
+	}
+
+	if config.Environment == "sandbox" {
 		api.voucherRoutes(mux)
 		api.merchantRoutes(mux)
 		api.manualTreasuryRoutes(mux)
