@@ -194,6 +194,24 @@
                         <button id="voucher-dismiss" class="secondary" type="button">Cancel</button>
                     </dialog>
                 </section>
+                <section id="support-section" class="section" hidden aria-labelledby="support-title">
+                    <h2 id="support-title">Support</h2>
+                    <form id="support-form">
+                        <label for="support-body" id="support-label">Message</label>
+                        <textarea id="support-body" maxlength="2000" rows="3" required></textarea>
+                        <div class="actions">
+                            <button type="submit" id="support-send">Send message</button>
+                            <button type="button" class="secondary" id="support-new">New ticket</button>
+                        </div>
+                    </form>
+                    <p id="support-status" role="status" aria-live="polite"></p>
+                    <div id="support-tickets"></div>
+                    <div id="support-staff" hidden>
+                        <h3 id="support-staff-title">Support queue</h3>
+                        <button id="support-staff-refresh" class="secondary" type="button">Refresh queue</button>
+                        <div id="support-staff-tickets"></div>
+                    </div>
+                </section>
                 <button id="logout"
                         class="secondary"
                         type="button">

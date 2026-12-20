@@ -26,7 +26,7 @@ var productionContracts = []string{
 	"production-irr-orders", "production-merchant-orders", "production-merchant-checkout",
 	"production-merchant-reads", "production-merchant-delivery", "production-merchant-refunds",
 	"production-treasury-reconciliation", "production-treasury-policy", "production-treasury-overview",
-	"production-wallet-reads", "production-admin",
+	"production-wallet-reads", "production-admin", "production-support",
 }
 
 type installItem struct {
