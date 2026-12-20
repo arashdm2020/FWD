@@ -361,4 +361,68 @@ BEGIN
 END;
 $$;
 RESET ROLE;
+SET LOCAL ROLE fwd_voucher_expiry_worker;
+DO $$
+BEGIN
+    IF public.settle_next_wallet_voucher_refund() IS NOT NULL THEN RAISE EXCEPTION 'Restricted refund paid'; END IF;
+END;
+$$;
+RESET ROLE;
+-- Simulate a separate, audited reviewer clearance only in this disposable
+-- fixture. The production administration executor is not yet wired.
+SET CONSTRAINTS ALL DEFERRED;
+UPDATE public.vouchers SET admin_blocked=false,version=version+1
+ WHERE id='40000000-0000-4000-8000-000000000012';
+SET LOCAL ROLE fwd_voucher_expiry_worker;
+DO $$
+DECLARE result jsonb;
+BEGIN
+    result:=public.settle_next_wallet_voucher_refund();
+    IF result->>'status'<>'refunded' OR result->>'net'<>'5.000000' THEN RAISE EXCEPTION 'Cleared refund did not settle'; END IF;
+    IF public.settle_next_wallet_voucher_refund() IS NOT NULL THEN RAISE EXCEPTION 'Refund repeated'; END IF;
+END;
+$$;
+RESET ROLE;
+SET CONSTRAINTS ALL IMMEDIATE;
+DO $$
+BEGIN
+    IF (SELECT balance FROM public.ledger_accounts WHERE purpose='voucher' AND currency='USD')<>44900000
+       OR (SELECT balance FROM public.ledger_accounts WHERE purpose='wallet' AND currency='USD')<>54800000
+       OR (SELECT sum(balance) FROM public.ledger_accounts WHERE currency='USD')<>100000000
+    THEN RAISE EXCEPTION 'Deferred refund conservation failed'; END IF;
+END;
+$$;
+-- Independent review authority; owner locks remain intact.
+INSERT INTO public.users (environment,brand_id,id,username,display_name) VALUES
+('production','fwd','20000000-0000-4000-8000-000000000014','reviewerfourteen','Review A'),
+('production','fwd','20000000-0000-4000-8000-000000000015','reviewerfifteen','Review B');
+INSERT INTO public.production_voucher_reviewers (environment,brand_id,user_id,restriction_class) VALUES
+('production','fwd','20000000-0000-4000-8000-000000000014','security'),
+('production','fwd','20000000-0000-4000-8000-000000000015','security');
+INSERT INTO public.sessions (environment,brand_id,digest,user_id,expires_at) VALUES
+('production','fwd',sha256(convert_to(repeat('E',43),'UTF8')),'20000000-0000-4000-8000-000000000014',clock_timestamp()+interval '10 minutes'),
+('production','fwd',sha256(convert_to(repeat('F',43),'UTF8')),'20000000-0000-4000-8000-000000000015',clock_timestamp()+interval '10 minutes');
+SELECT id AS frozen_id FROM public.vouchers WHERE owner_locked LIMIT 1 \gset
+SET LOCAL ROLE fwd_voucher_review_runtime;
+SELECT public.review_wallet_voucher(repeat('E',43),'50000000-0000-4000-8000-000000000001',
+    :'frozen_id',true,'security','case-1','Test block',clock_timestamp()+interval '1 day');
+DO $$
+DECLARE target uuid;
+BEGIN
+    -- A separate runtime cannot read the restricted audit or modify it.
+    IF has_any_column_privilege(current_user,'public.vouchers','UPDATE') OR
+       has_table_privilege(current_user,'public.production_voucher_restriction_audit','INSERT')
+    THEN RAISE EXCEPTION 'Review principal has direct writes'; END IF;
+END;
+$$;
+SELECT public.review_wallet_voucher(repeat('F',43),'50000000-0000-4000-8000-000000000002',
+    :'frozen_id',false,'security','case-2','Test clearance',clock_timestamp()+interval '1 day');
+RESET ROLE;
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM public.production_voucher_restriction_audit)<>2 OR
+       (SELECT count(*) FROM public.vouchers WHERE owner_locked AND NOT admin_blocked)<>1
+    THEN RAISE EXCEPTION 'Administrative clearance altered owner lock'; END IF;
+END;
+$$;
 ROLLBACK;
