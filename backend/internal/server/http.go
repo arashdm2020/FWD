@@ -121,7 +121,10 @@ func buildHandlerWithProductionVouchers(config Config, db *pgxpool.Pool, voucher
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		origin := r.Header.Get("Origin")
-		serverToServer := strings.HasPrefix(r.URL.Path, "/v1/merchant/") || r.URL.Path == "/telegram/webhook"
+		// Only bearer-authenticated merchant commands bypass browser Origin checks.
+		serverToServer := r.URL.Path == "/v1/merchant/orders" ||
+			r.URL.Path == "/v1/merchant/redemptions" ||
+			r.URL.Path == "/v1/merchant/refunds" || r.URL.Path == "/telegram/webhook"
 		if (origin != "" && origin != config.Origin) || (r.Method == http.MethodPost && !serverToServer && origin != config.Origin) {
 			failure(w, 403, "invalid_origin")
 			return
