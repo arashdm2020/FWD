@@ -90,9 +90,29 @@ BEGIN
     RETURN jsonb_build_object('reviewId',p_review,'voucherId',p_voucher,'blocked',p_blocked);
 END;
 $$;
+CREATE FUNCTION public.read_production_voucher_reviews(p_token text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+DECLARE v_actor uuid; result jsonb;
+BEGIN
+ v_actor:=public.production_support_actor(p_token);
+ IF NOT EXISTS (SELECT 1 FROM public.production_voucher_reviewers WHERE (environment,brand_id,user_id)=
+ ('production','fwd',v_actor) AND enabled) THEN RAISE EXCEPTION 'voucher_restricted' USING ERRCODE='P0001'; END IF;
+ SELECT jsonb_build_object('classes',coalesce((SELECT jsonb_agg(restriction_class ORDER BY restriction_class)
+  FROM public.production_voucher_reviewers WHERE (environment,brand_id,user_id)=('production','fwd',v_actor) AND enabled),'[]'::jsonb),
+  'items',coalesce((SELECT jsonb_agg(jsonb_build_object('reviewId',a.review_id,'voucherId',a.voucher_id,
+  'class',a.restriction_class,'blocked',a.blocked,'due',a.review_due,'reason',a.reason) ORDER BY a.occurred_at DESC)
+  FROM (SELECT * FROM public.production_voucher_restriction_audit x WHERE x.environment='production' AND x.brand_id='fwd'
+   AND EXISTS(SELECT 1 FROM public.production_voucher_reviewers r WHERE (r.environment,r.brand_id,r.user_id,r.restriction_class)=
+    (x.environment,x.brand_id,v_actor,x.restriction_class) AND r.enabled)
+   ORDER BY occurred_at DESC LIMIT 100) a),'[]'::jsonb)) INTO result;
+ RETURN result;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.read_production_voucher_reviews(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.review_wallet_voucher(text,uuid,uuid,boolean,text,text,text,timestamptz) FROM PUBLIC,fwd_runtime;
 GRANT CREATE ON SCHEMA public TO fwd_voucher_executor;
+ALTER FUNCTION public.read_production_voucher_reviews(text) OWNER TO fwd_voucher_executor;
 ALTER FUNCTION public.review_wallet_voucher(text,uuid,uuid,boolean,text,text,text,timestamptz) OWNER TO fwd_voucher_executor;
 REVOKE CREATE ON SCHEMA public FROM fwd_voucher_executor;
-GRANT EXECUTE ON FUNCTION public.review_wallet_voucher(text,uuid,uuid,boolean,text,text,text,timestamptz) TO fwd_voucher_review_runtime;
+GRANT EXECUTE ON FUNCTION public.read_production_voucher_reviews(text),public.review_wallet_voucher(text,uuid,uuid,boolean,text,text,text,timestamptz) TO fwd_voucher_review_runtime;
 COMMIT;

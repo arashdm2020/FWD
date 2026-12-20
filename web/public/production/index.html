@@ -282,6 +282,25 @@
                         <button id="credential-cancel" class="secondary" type="button">Cancel</button>
                     </dialog>
                 </section>
+                <section id="voucher-review-section" class="section" hidden>
+                    <h2>Voucher restrictions</h2>
+                    <form id="voucher-review-form">
+                        <label>Voucher ID <input id="voucher-review-id" required autocomplete="off"></label>
+                        <label>Restriction class <select id="voucher-review-class"></select></label>
+                        <label>Action <select id="voucher-review-action"><option value="block">Block</option><option value="release">Release</option></select></label>
+                        <label>Evidence reference <input id="voucher-review-evidence" required maxlength="100"></label>
+                        <label>Reason <input id="voucher-review-reason" required maxlength="300"></label>
+                        <label>Review deadline <input id="voucher-review-due" type="datetime-local" required></label>
+                        <button type="submit" class="secondary">Review action</button>
+                    </form>
+                    <p id="voucher-review-status" role="status" aria-live="polite"></p>
+                    <div id="voucher-review-items"></div>
+                    <dialog id="voucher-review-dialog" aria-label="Confirm voucher restriction">
+                        <p id="voucher-review-summary"></p>
+                        <button id="voucher-review-confirm" type="button">Confirm</button>
+                        <button id="voucher-review-cancel" class="secondary" type="button">Cancel</button>
+                    </dialog>
+                </section>
                 <section id="admin-section" class="section" hidden>
                     <h2>Operations</h2>
                     <p id="admin-health" role="status"></p>

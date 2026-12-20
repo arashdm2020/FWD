@@ -425,4 +425,10 @@ BEGIN
     THEN RAISE EXCEPTION 'Administrative clearance altered owner lock'; END IF;
 END;
 $$;
+SET LOCAL ROLE fwd_voucher_review_runtime;
+DO $$ BEGIN
+ IF jsonb_array_length(public.read_production_voucher_reviews(repeat('E',43))->'classes')=0
+ THEN RAISE EXCEPTION 'Missing voucher review authorization'; END IF;
+END $$;
+RESET ROLE;
 ROLLBACK;

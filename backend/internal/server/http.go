@@ -85,6 +85,7 @@ func buildHandlerWithProductionVouchers(config Config, db *pgxpool.Pool, voucher
 			productionVouchers.Environment == "production" && productionVouchers.Brand == "fwd" &&
 			productionVouchers.DB == db {
 			api.productionVoucherRoutes(mux, productionVouchers)
+			api.productionVoucherReviewRoutes(mux, productionVouchers)
 			api.productionMerchantRoutes(mux, productionVouchers)
 			api.productionIRRRoutes(mux, productionVouchers)
 			api.productionCryptoRoutes(mux, productionVouchers)

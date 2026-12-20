@@ -14,6 +14,7 @@ type ProductionVoucherStore struct {
 	Keyring         *VoucherKeyring
 	MerchantManager *ProductionMerchantManager
 	TreasuryReview  *ProductionTreasuryReview
+	VoucherReview   *ProductionVoucherReview
 }
 
 func NewProductionVoucherStore(
