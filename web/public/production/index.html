@@ -146,6 +146,28 @@
                         <button id="irr-cancel" class="secondary" type="button">Cancel</button>
                     </dialog>
                 </section>
+                <section id="crypto-section" class="section" hidden>
+                    <h2>TRON USDT deposit</h2>
+                    <form id="crypto-form">
+                        <label for="crypto-amount">USDT amount</label>
+                        <input id="crypto-amount" inputmode="decimal" required maxlength="31" placeholder="10.000000">
+                        <button type="submit">Review deposit quote</button>
+                    </form>
+                    <div id="crypto-order" hidden>
+                        <p id="crypto-details"></p>
+                        <form id="crypto-claim-form">
+                            <label for="crypto-txid">Transaction ID</label>
+                            <input id="crypto-txid" pattern="[0-9a-f]{64}" maxlength="64" autocomplete="off" required>
+                            <button type="submit">Submit for network verification</button>
+                        </form>
+                    </div>
+                    <p id="crypto-status" role="status" aria-live="polite"></p>
+                    <dialog id="crypto-dialog" aria-label="Review crypto deposit">
+                        <p id="crypto-summary"></p>
+                        <button id="crypto-confirm" type="button">Confirm</button>
+                        <button id="crypto-cancel" class="secondary" type="button">Cancel</button>
+                    </dialog>
+                </section>
                 <section id="merchant-credentials" class="section" hidden>
                     <h2>Merchant credentials</h2>
                     <label for="merchant-service">Service</label><select id="merchant-service"></select>
