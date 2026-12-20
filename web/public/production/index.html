@@ -211,6 +211,17 @@
                     <button id="kyc-confirm" type="button">Confirm</button>
                     <button id="kyc-cancel" class="secondary" type="button">Cancel</button>
                 </dialog>
+                <section id="merchant-settlement-review" class="section" hidden>
+                    <h2>Merchant bank settlements</h2>
+                    <button id="settlement-refresh" class="secondary" type="button">Refresh queue</button>
+                    <div id="settlement-items"></div>
+                    <p id="settlement-status" role="status" aria-live="polite"></p>
+                    <dialog id="settlement-dialog" aria-label="Confirm settlement action">
+                        <p id="settlement-summary"></p>
+                        <button id="settlement-confirm" type="button">Confirm</button>
+                        <button id="settlement-cancel" class="secondary" type="button">Cancel</button>
+                    </dialog>
+                </section>
                 <section id="crypto-review" class="section" hidden>
                     <h2>Crypto deposit review</h2>
                     <button id="crypto-review-refresh" class="secondary" type="button">Refresh queue</button>

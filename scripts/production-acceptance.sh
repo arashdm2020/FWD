@@ -98,6 +98,7 @@ sql < db/security/tests/production-crypto-review.sql
 sql < db/security/tests/production-kyc.sql
 sql < db/security/tests/production-wallet-payouts.sql
 sql < db/security/tests/production-merchant-settlements.sql
+sql < db/security/tests/production-merchant-settlement-review.sql
 
 echo '=== Restricted production voucher HTTP and concurrency acceptance ==='
 docker exec "$pg" createdb -U fwd_test -T production_acceptance fwd_voucher_http_test

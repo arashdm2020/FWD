@@ -1,0 +1,31 @@
+package server
+
+import (
+	"github.com/arashdm2020/FWD/backend/internal/finance"
+	"net/http"
+)
+
+func (api API) productionMerchantSettlementRoutes(mux *http.ServeMux, store *finance.ProductionVoucherStore) {
+	for _, action := range []string{"queue", "begin", "decide"} {
+		method, path := "POST", "/v1/treasury/merchant-settlements/{service}/{id}/"+action
+		if action == "queue" {
+			method, path = "GET", "/v1/treasury/merchant-settlements"
+		}
+		mux.HandleFunc(method+" "+path, func(w http.ResponseWriter, r *http.Request) {
+			session, err := r.Cookie(cookieName)
+			if err != nil {
+				failure(w, 401, "unauthenticated")
+				return
+			}
+			var in struct {
+				Confirmed *bool  `json:"confirmed"`
+				Evidence  string `json:"evidence"`
+			}
+			if action == "decide" && !decodeFinancial(w, r, &in) {
+				return
+			}
+			result, err := store.MerchantSettlementReview(r.Context(), session.Value, action, r.PathValue("service"), r.PathValue("id"), in.Confirmed, in.Evidence)
+			voucherResponse(w, result, err)
+		})
+	}
+}

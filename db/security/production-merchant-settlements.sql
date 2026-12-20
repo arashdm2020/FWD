@@ -74,6 +74,9 @@ BEGIN
  INSERT INTO public.merchant_operations VALUES ('production','fwd',c.service_id,p_operation,v_route,p_key,fingerprint,p_reference,result,now_at);
  INSERT INTO public.merchant_audit(environment,brand_id,service_id,actor,action,subject)
  VALUES ('production','fwd',c.service_id,c.id::text,'settlement.'||s.status,s.id::text);
+ INSERT INTO public.merchant_events(environment,brand_id,service_id,aggregate_id,state_version,event_type,reference,payload,occurred_at,causation_id)
+ VALUES ('production','fwd',c.service_id,'settlement/'||s.id::text,CASE WHEN p_cancel IS NULL THEN 1 ELSE 2 END,
+ 'settlement.'||s.status,p_reference,result,now_at,p_operation);
  SET CONSTRAINTS public.merchant_account_reserve,public.merchant_settlement_reserve IMMEDIATE;
  SET CONSTRAINTS public.merchant_account_reserve,public.merchant_settlement_reserve DEFERRED;
  RETURN result;
