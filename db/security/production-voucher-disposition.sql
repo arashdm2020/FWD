@@ -3,6 +3,8 @@
 BEGIN;
 GRANT SELECT ON public.voucher_offers, public.merchant_issued_vouchers TO fwd_voucher_executor;
 GRANT UPDATE (state,version) ON public.vouchers TO fwd_voucher_executor;
+GRANT SELECT,INSERT ON public.voucher_refunds TO fwd_voucher_executor;
+GRANT UPDATE (journal_id) ON public.voucher_refunds TO fwd_voucher_executor;
 
 CREATE FUNCTION public.dispose_wallet_voucher(
     p_token text,p_key text,p_action text,p_voucher uuid,p_reference text
@@ -28,12 +30,14 @@ DECLARE
     liability bigint;
     new_journal_id uuid;
     disposition text;
+    wallet_enabled boolean;
+    blocked boolean;
 BEGIN
     IF p_token IS NULL OR p_token !~ '^[A-Za-z0-9_-]{43}$' THEN
         RAISE EXCEPTION 'unauthenticated' USING ERRCODE='28000';
     END IF;
     IF p_key IS NULL OR p_key !~ '^[A-Za-z0-9._-]{1,100}$'
-        OR p_action IS NULL OR p_action NOT IN ('redeem','cancel')
+        OR p_action IS NULL OR p_action NOT IN ('redeem','cancel','refund')
         OR p_voucher IS NULL OR p_reference IS NULL
         OR p_reference !~ '^TR-[0-9A-HJKMNP-TV-Z]{8}-[0-9A-HJKMNP-TV-Z]{3}-[0-9A-HJKMNP-TV-Z]{2}-[0-9A-HJKMNP-TV-Z]{5}$'
     THEN RAISE EXCEPTION 'invalid_voucher' USING ERRCODE='22023'; END IF;
@@ -62,26 +66,56 @@ BEGIN
     JOIN public.financial_policies fp USING (environment,brand_id,version)
     WHERE ap.environment='production' AND ap.brand_id='fwd' FOR SHARE OF ap;
     IF NOT FOUND THEN RAISE EXCEPTION 'policy_unavailable' USING ERRCODE='P0001'; END IF;
-    PERFORM user_id FROM public.wallets WHERE (environment,brand_id,user_id)=('production','fwd',actor)
-        AND enabled FOR SHARE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'voucher_restricted' USING ERRCODE='P0001'; END IF;
+    SELECT enabled INTO wallet_enabled FROM public.wallets
+        WHERE (environment,brand_id,user_id)=('production','fwd',actor) FOR SHARE;
+    IF NOT FOUND OR (NOT wallet_enabled AND p_action<>'refund') THEN
+        RAISE EXCEPTION 'voucher_restricted' USING ERRCODE='P0001';
+    END IF;
 
     SELECT * INTO voucher FROM public.vouchers
     WHERE (environment,brand_id,id,owner_id)=('production','fwd',p_voucher,actor) FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0001'; END IF;
-    IF voucher.state<>'active' OR voucher.expires_at<=clock_timestamp() THEN
-        RAISE EXCEPTION 'voucher_disposed' USING ERRCODE='P0001';
-    END IF;
-    IF voucher.owner_locked OR voucher.admin_blocked OR EXISTS (
+    blocked := voucher.owner_locked OR voucher.admin_blocked OR EXISTS (
         SELECT 1 FROM public.voucher_offers WHERE (environment,brand_id,voucher_id)=('production','fwd',p_voucher)
         AND status='open' AND deadline>clock_timestamp()
-    ) THEN RAISE EXCEPTION 'voucher_restricted' USING ERRCODE='P0001'; END IF;
+    );
+    IF p_action='refund' THEN
+        IF voucher.beneficiary_id<>actor THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0001'; END IF;
+        IF voucher.state NOT IN ('active','expired') OR now_at<voucher.expires_at
+            OR now_at>=voucher.expires_at+interval '168 hours' THEN
+            RAISE EXCEPTION 'voucher_window_closed' USING ERRCODE='P0001';
+        END IF;
+        INSERT INTO public.voucher_refunds (environment,brand_id,voucher_id,beneficiary_id,requested_at)
+            VALUES ('production','fwd',p_voucher,actor,now_at) ON CONFLICT DO NOTHING;
+        IF NOT FOUND THEN RAISE EXCEPTION 'voucher_disposed' USING ERRCODE='P0001'; END IF;
+        IF blocked OR NOT wallet_enabled THEN
+            IF voucher.state='active' THEN
+                UPDATE public.vouchers SET state='expired',version=version+1
+                    WHERE (environment,brand_id,id)=('production','fwd',p_voucher);
+            END IF;
+            INSERT INTO public.public_financial_references VALUES ('production','fwd',p_reference,'voucher_event')
+                ON CONFLICT DO NOTHING;
+            IF NOT FOUND THEN RAISE EXCEPTION 'reference_collision' USING ERRCODE='23505'; END IF;
+            outcome := jsonb_build_object('reference',p_reference,'voucherId',p_voucher,'status','pending_review');
+            INSERT INTO public.voucher_events VALUES ('production','fwd',p_reference,p_voucher,actor,NULL,'refund',NULL,now_at,outcome);
+            INSERT INTO public.voucher_results VALUES ('production','fwd',actor,'refund',p_key,fingerprint,outcome);
+            SET CONSTRAINTS public.voucher_liability_on_voucher IMMEDIATE;
+            SET CONSTRAINTS public.voucher_liability_on_voucher DEFERRED;
+            RETURN outcome;
+        END IF;
+        disposition := 'refunded';
+    ELSE
+        IF voucher.state<>'active' OR voucher.expires_at<=clock_timestamp() THEN
+            RAISE EXCEPTION 'voucher_disposed' USING ERRCODE='P0001';
+        END IF;
+        IF blocked THEN RAISE EXCEPTION 'voucher_restricted' USING ERRCODE='P0001'; END IF;
+    END IF;
     IF p_action='cancel' THEN
         IF voucher.issuer_id<>actor OR voucher.transfer_count<>0 OR EXISTS (
             SELECT 1 FROM public.merchant_issued_vouchers WHERE (environment,brand_id,voucher_id)=('production','fwd',voucher.root_id)
         ) THEN RAISE EXCEPTION 'voucher_restricted' USING ERRCODE='P0001'; END IF;
         disposition := 'cancelled';
-    ELSE
+    ELSIF p_action='redeem' THEN
         disposition := 'redeemed';
         IF voucher.transfer_count>0 THEN
             -- Exact half-even arithmetic, matching Go charge().
@@ -123,6 +157,10 @@ BEGIN
     END IF;
     UPDATE public.journals SET posted=true WHERE (environment,brand_id,id)=('production','fwd',new_journal_id);
 
+    IF p_action='refund' THEN
+        UPDATE public.voucher_refunds SET journal_id=new_journal_id
+            WHERE (environment,brand_id,voucher_id)=('production','fwd',p_voucher);
+    END IF;
     outcome := jsonb_build_object('reference',p_reference,'voucherId',p_voucher,'status',disposition,
         'fee',(fee::numeric/1000000)::numeric(25,6)::text,
         'net',((voucher.amount-fee)::numeric/1000000)::numeric(25,6)::text);

@@ -89,6 +89,8 @@ DECLARE
     redeemed jsonb;
     retry jsonb;
     cancelled jsonb;
+    claim_result jsonb;
+    attempt integer;
     token text := repeat('C',43);
     material bytea := sha256(convert_to('another disposable fixture','UTF8'));
     envelope bytea := decode(repeat('ab',112),'hex');
@@ -107,6 +109,25 @@ BEGIN
     EXCEPTION WHEN raise_exception THEN
         IF SQLERRM<>'not_found' THEN RAISE; END IF;
     END;
+    claim_result := public.claim_received_voucher(repeat('D',43),'claim-test',
+        jsonb_build_object('1',encode(sha256(convert_to('disposable fixture','UTF8')),'hex')),
+        'TR-00000013-001-01-00001');
+    IF claim_result->>'status'<>'pending_owner' OR claim_result->>'voucherId'<>issued->>'voucherId' THEN
+        RAISE EXCEPTION 'Claim registration failed';
+    END IF;
+    IF jsonb_array_length(public.list_owner_vouchers(repeat('D',43)))<>0 THEN
+        RAISE EXCEPTION 'Claim changed ownership prematurely';
+    END IF;
+    FOR attempt IN 1..7 LOOP
+        claim_result := public.claim_received_voucher(repeat('D',43),'missing-'||attempt,
+            jsonb_build_object('1',encode(sha256(convert_to('missing fixture','UTF8')),'hex')),
+            'TR-00000013-001-01-00002');
+        IF claim_result->>'error'<>'not_found' THEN RAISE EXCEPTION 'Missing claim result mismatch'; END IF;
+    END LOOP;
+    claim_result := public.claim_received_voucher(repeat('D',43),'rate-test',
+        jsonb_build_object('1',encode(sha256(convert_to('missing fixture','UTF8')),'hex')),
+        'TR-00000013-001-01-00003');
+    IF claim_result->>'error'<>'voucher_rate_limited' THEN RAISE EXCEPTION 'Claim rate limit failed'; END IF;
     redeemed := public.dispose_wallet_voucher(token,'redeem-test','redeem',
         (issued->>'voucherId')::uuid,'TR-00000012-001-01-00003');
     retry := public.dispose_wallet_voucher(token,'redeem-test','redeem',
@@ -138,9 +159,63 @@ BEGIN
        OR (SELECT balance FROM public.ledger_accounts WHERE purpose='voucher' AND currency='USD')<>0
        OR (SELECT balance FROM public.ledger_accounts WHERE purpose='wallet' AND currency='USD')<>100000000
        OR (SELECT count(*) FROM public.journals)<>4
-       OR (SELECT count(*) FROM public.voucher_results)<>4
+       OR (SELECT count(*) FROM public.voucher_results)<>5
+       OR (SELECT count(*) FROM public.voucher_claims)<>1
        OR (SELECT consumed FROM public.usage_buckets WHERE kind='issuance')<>15000000
     THEN RAISE EXCEPTION 'Disposition conservation failure'; END IF;
+END;
+$$;
+-- Expired synthetic fixtures retain their original liability. The fixture
+-- principal adjusts disposable balances solely to avoid changing expiry fields.
+SET CONSTRAINTS ALL DEFERRED;
+INSERT INTO public.vouchers (environment,brand_id,id,owner_id,beneficiary_id,issuer_id,root_id,
+    amount,currency,kind,expires_at,depth,transfer_count,key_version,digest,envelope,masked,admin_blocked)
+SELECT 'production','fwd',id,'20000000-0000-4000-8000-000000000011',
+    '20000000-0000-4000-8000-000000000011','20000000-0000-4000-8000-000000000011',id,
+    5000000,'USD','standard',clock_timestamp()-age,0,0,1,sha256(convert_to(id::text,'UTF8')),
+    decode(repeat('cd',112),'hex'),'FWD-••••-4321',blocked
+FROM (VALUES
+    ('40000000-0000-4000-8000-000000000011'::uuid,interval '1 hour',false),
+    ('40000000-0000-4000-8000-000000000012'::uuid,interval '2 hours',true),
+    ('40000000-0000-4000-8000-000000000013'::uuid,interval '169 hours',false)
+) fixture(id,age,blocked);
+UPDATE public.ledger_accounts SET balance=balance-15000000 WHERE purpose='wallet' AND currency='USD';
+UPDATE public.ledger_accounts SET balance=balance+15000000 WHERE purpose='voucher' AND currency='USD';
+SET CONSTRAINTS ALL IMMEDIATE;
+SET CONSTRAINTS ALL DEFERRED;
+SET LOCAL ROLE fwd_runtime;
+DO $$
+DECLARE
+    token text := repeat('C',43);
+    result jsonb;
+BEGIN
+    result := public.dispose_wallet_voucher(token,'refund-eligible','refund',
+        '40000000-0000-4000-8000-000000000011','TR-00000014-001-01-00001');
+    IF result->>'status'<>'refunded' OR result->>'net'<>'5.000000' THEN
+        RAISE EXCEPTION 'Eligible refund did not settle';
+    END IF;
+    result := public.dispose_wallet_voucher(token,'refund-blocked','refund',
+        '40000000-0000-4000-8000-000000000012','TR-00000014-001-01-00002');
+    IF result->>'status'<>'pending_review' THEN RAISE EXCEPTION 'Blocked refund not preserved'; END IF;
+    BEGIN
+        PERFORM public.dispose_wallet_voucher(token,'refund-late','refund',
+            '40000000-0000-4000-8000-000000000013','TR-00000014-001-01-00003');
+        RAISE EXCEPTION 'Late refund accepted';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM<>'voucher_window_closed' THEN RAISE; END IF;
+    END;
+END;
+$$;
+RESET ROLE;
+SET CONSTRAINTS ALL IMMEDIATE;
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM public.voucher_refunds WHERE journal_id IS NULL)<>1
+       OR (SELECT count(*) FROM public.voucher_refunds WHERE journal_id IS NOT NULL)<>1
+       OR (SELECT balance FROM public.ledger_accounts WHERE purpose='wallet' AND currency='USD')<>90000000
+       OR (SELECT balance FROM public.ledger_accounts WHERE purpose='voucher' AND currency='USD')<>10000000
+       OR (SELECT sum(balance) FROM public.ledger_accounts WHERE currency='USD')<>100000000
+    THEN RAISE EXCEPTION 'Refund liability conservation failure'; END IF;
 END;
 $$;
 ROLLBACK;

@@ -1,0 +1,91 @@
+# Production release procedure
+
+## Current activation status
+
+The public production startup and migration guards remain closed. Passing
+foundation acceptance verifies the contracts actually included in the test
+suite. It does not authorize activation of the treasury, merchant, voucher
+transfer, refund, administrative or other incomplete production operations.
+
+The working branch is `feature/production-readiness`. Never apply its
+candidate SQL contracts to the operational database while either production
+guard is closed. Sandbox remains a merchant integration environment.
+
+## Isolated acceptance
+
+On a Docker-capable developer host, from a clean checkout of the candidate:
+
+```bash
+bash scripts/production-acceptance.sh
+```
+
+The script creates a uniquely named PostgreSQL container and Docker network.
+It does not publish ports, read the operational environment, mount existing
+database volumes or use production credentials. It runs Go packages with
+separate test databases, validates the production foundation, applies bootstrap
+and security contracts, verifies their regressions, exercises the restricted
+HTTP adapter, builds both images and tests backups, restore and isolated
+startup. Test fixtures are restricted to disposable databases.
+
+## Configuration and migration ordering
+
+Before an authorized operational release:
+
+1. Record the exact tested commit and image digests. Inventory the existing
+   production Compose project, reverse proxy routes, secrets and database
+   roles. Do not overwrite the merchant Sandbox or unrelated VPS services.
+2. Confirm that the release implements all approved operations and that
+   production startup validates their configuration and database contracts.
+   The current identity-only mode is explicitly insufficient.
+3. Provision separate production database credentials for schema migration,
+   application runtime, restricted financial executors and audited operations.
+   Executing integration tests requires none of these credentials.
+4. Supply the Telegram bot token through `FWD_TELEGRAM_BOT_TOKEN_FILE`, with
+   runtime-readable private file permissions. Use the configured production
+   origin `https://fwd.foxwd.tech` and bot `@vchapp`.
+   Keep voucher keyring versions, provider credentials and signing keys out
+   of the repository and ordinary logs. Preserve all versions required to
+   decrypt or locate outstanding codes.
+5. Provision approved versioned fee, FX, treasury, liquidity and route
+   policies. Unavailable provider routes must remain disabled. Never seed
+   production with synthetic balances or FX quotes.
+6. Apply the complete, reviewed production manifest through the migration
+   principal in its declared order. The current foundation order is in
+   `db/migrations/production_foundation.go`. Apply approved financial and
+   voucher bootstrap before dependent execution contracts.
+   The existing security contract order is maintained in
+   `scripts/production-acceptance.sh`. This script is an acceptance harness,
+   not the operational migrator. Candidate contracts must be incorporated
+   into a verified, versioned deployment migration before release.
+7. Validate schema ownership, role membership and grants, immutable history,
+   journal posting, reservation and liability conservation using the real
+   restricted runtime role. Ensure `fwd_runtime` cannot mutate balances or
+   create arbitrary postings.
+
+## Backup and operational rollout
+
+Before any database change, stop new financial writes using the approved
+maintenance procedure, drain workers, reconcile pending operations and record
+external settlement identifiers. Capture an encrypted PostgreSQL custom
+format backup, cluster-wide role definitions and versioned secret/keyring
+backups separately. Restrict access, checksum the backups and prove recovery
+to a separate database. Never print secrets or include them in Git.
+
+Build and deploy only tested image digests to the dedicated FWD production
+Compose project. Keep traffic away from the candidate until health and
+readiness pass and startup guards confirm the complete execution contract.
+Verify the HTTPS route, Telegram authentication, database role, capability
+flags, reconciliation and audit stream. Do not use real payments in acceptance.
+
+## Rollback
+
+If readiness or accounting checks fail, remove public access and pause
+financial writers and dispatchers. Preserve journals, outbox events, provider
+identifiers and current database evidence. Roll back API and web images only
+when the schema remains compatible with the previous tested versions.
+Otherwise restore into a separate database and reconcile every operation
+committed after the backup before an authorized cutover. Do not restore a
+stale backup over an active ledger or replay an external settlement blindly.
+
+No provisional contract or successful isolated build is sufficient to enable
+production financial operations.

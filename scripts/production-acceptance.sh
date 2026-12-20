@@ -16,11 +16,13 @@ suffix="$(tr -d '-' </proc/sys/kernel/random/uuid)"
 name="fwd-acceptance-$suffix"
 network="$name"
 pg="$name-pg"
+api="$name-api"
+web="$name-web"
 api_image="$name-api"
 web_image="$name-web"
 temp="$(mktemp -d)"
 cleanup() {
-    docker rm -fv "$pg" >/dev/null 2>&1 || true
+    docker rm -fv "$web" "$api" "$pg" >/dev/null 2>&1 || true
     docker network rm "$network" >/dev/null 2>&1 || true
     docker image rm "$api_image" "$web_image" >/dev/null 2>&1 || true
     rm -rf -- "$temp"
@@ -81,7 +83,7 @@ sql <<'SQL'
 CREATE ROLE fwd_runtime NOLOGIN NOINHERIT;
 CREATE ROLE fwd_ledger_writer NOLOGIN NOINHERIT;
 SQL
-for contract in ledger-privileges transfer-authorization transfer-policy transfer-executor execute-wallet-transfer production-preview voucher-runtime-boundary production-voucher-issue production-voucher-disposition production-voucher-read production-voucher-split; do
+for contract in ledger-privileges transfer-authorization transfer-policy transfer-executor execute-wallet-transfer production-preview voucher-runtime-boundary production-voucher-issue production-voucher-disposition production-voucher-read production-voucher-split production-voucher-claim; do
     sql < "db/security/$contract.sql"
 done
 sql < db/security/tests/transfer-executor.sql
@@ -107,4 +109,25 @@ diff -u "$temp/production_acceptance.ledger" "$temp/production_restored.ledger"
 echo '=== Build release images without starting production ==='
 docker build -f backend/Dockerfile -t "$api_image" .
 docker build -t "$web_image" web
+echo '=== Isolated image startup and reverse proxy readiness ==='
+docker exec "$pg" createdb -U fwd_test fwd_smoke
+api_env=(
+    -e FWD_ENV=sandbox -e FWD_FIXTURE_AUTH=true -e FWD_ORIGIN=http://localhost:8080
+    -e FWD_ADDR=0.0.0.0:8081 -e FWD_DISABLE_PAYOUT_DISPATCH=true
+    -e FWD_VOUCHER_KEY_FILE=/var/lib/fwd/keys/sandbox.key
+    -e DATABASE_URL=postgres://fwd_test:disposable-only@db:5432/fwd_smoke?sslmode=disable
+)
+docker run --rm --network "$network" "${api_env[@]}" "$api_image" migrate
+docker run -d --name "$api" --network "$network" --network-alias api "${api_env[@]}" "$api_image" >/dev/null
+docker run -d --name "$web" --network "$network" "$web_image" >/dev/null
+for i in $(seq 1 30); do
+    if docker exec "$web" wget -q -O /dev/null http://127.0.0.1:8080/readyz; then
+        break
+    fi
+    sleep 1
+done
+docker exec "$web" wget -q -O - http://127.0.0.1:8080/healthz
+docker exec "$web" wget -q -O - http://127.0.0.1:8080/readyz
+docker exec "$web" wget -q -O - http://127.0.0.1:8080/production/ | grep -q 'Financial services'
+docker exec "$web" wget -q -O - http://127.0.0.1:8080/production/wallet.js >/dev/null
 echo 'Existing foundation acceptance passed. Production activation requires the remaining execution contracts and end-to-end tests.'
