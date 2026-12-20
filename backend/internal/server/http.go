@@ -88,6 +88,9 @@ func buildHandlerWithProductionVouchers(config Config, db *pgxpool.Pool, voucher
 		api.manualTreasuryRoutes(mux)
 	}
 
+	if config.Environment == "production" && config.ProductionIdentityOnly && config.TelegramWebhookSecret != "" {
+		mux.HandleFunc("POST /telegram/webhook", telegramWebhook(config.TelegramWebhookSecret, config.Origin))
+	}
 	if config.Environment == "production" &&
 		config.ProductionIdentityOnly {
 		mux.HandleFunc(
@@ -104,7 +107,7 @@ func buildHandlerWithProductionVouchers(config Config, db *pgxpool.Pool, voucher
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		origin := r.Header.Get("Origin")
-		serverToServer := strings.HasPrefix(r.URL.Path, "/v1/merchant/")
+		serverToServer := strings.HasPrefix(r.URL.Path, "/v1/merchant/") || r.URL.Path == "/telegram/webhook"
 		if (origin != "" && origin != config.Origin) || (r.Method == http.MethodPost && !serverToServer && origin != config.Origin) {
 			failure(w, 403, "invalid_origin")
 			return

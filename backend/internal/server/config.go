@@ -12,6 +12,7 @@ import (
 
 type Config struct {
 	TelegramBotToken       string
+	TelegramWebhookSecret  string
 	ProductionIdentityOnly bool
 	Environment            string
 	FixtureAuth            bool
@@ -58,6 +59,17 @@ func LoadConfig() (Config, error) {
 		config.TelegramBotToken = strings.TrimSpace(
 			string(data),
 		)
+		if file := os.Getenv("FWD_TELEGRAM_WEBHOOK_SECRET_FILE"); file != "" {
+			secret, err := os.ReadFile(file)
+			if err != nil {
+				return Config{}, errors.New("cannot read Telegram webhook secret file")
+			}
+			config.TelegramWebhookSecret = strings.TrimSpace(string(secret))
+			if !telegramWebhookSecretPattern.MatchString(config.TelegramWebhookSecret) {
+				return Config{}, errors.New("invalid Telegram webhook secret")
+			}
+		}
+
 	}
 
 	return config, config.validate()
