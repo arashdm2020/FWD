@@ -90,7 +90,9 @@ function go(name){
 profile.addEventListener("click",e=>{const back=e.target.closest("[data-back]");if(back){go(["create","redeem","manage","details"].includes(current)?"vouchers":"home");return;}const b=e.target.closest("[data-go]");if(b)go(b.dataset.go);});
 document.addEventListener("fwd:voucher-details",event=>{
  const v=event.detail,lang=document.documentElement.lang==="fa"?"fa":"en";detailBody.replaceChildren();
- for(const value of [v.masked,v.amount+" "+v.currency,labels[lang].status+": "+v.state,v.expiresAt?labels[lang].expires+": "+new Date(v.expiresAt).toLocaleDateString(lang):""]){if(!value)continue;const p=document.createElement("p");p.textContent=value;p.dir="auto";detailBody.append(p);}go("details");
+ const statusNames={active:"فعال",issued:"صادرشده",redeemed:"بازخریدشده",expired:"منقضی",cancelled:"لغوشده",canceled:"لغوشده",frozen:"مسدود",claimed:"دریافت‌شده"};
+ const status=lang==="fa"?(statusNames[String(v.state).toLowerCase()]||v.state):v.state;
+ for(const value of [v.masked,v.amount+" "+v.currency,labels[lang].status+": "+status,v.expiresAt?labels[lang].expires+": "+new Date(v.expiresAt).toLocaleDateString(lang):""]){if(!value)continue;const p=document.createElement("p");p.textContent=value;p.dir="auto";detailBody.append(p);}go("details");
 });
 window.Telegram?.WebApp?.BackButton?.onClick?.(()=>go(["create","redeem","manage","details"].includes(current)?"vouchers":"home"));
 function translate(){const lang=document.documentElement.lang==="fa"?"fa":"en";for(const el of document.querySelectorAll("[data-copy]"))el.textContent=labels[lang][el.dataset.copy];for(const el of document.querySelectorAll("[data-label]"))el.setAttribute("aria-label",labels[lang][el.dataset.label]);$("shell-name").textContent=$("display-name").textContent;}

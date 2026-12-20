@@ -25,7 +25,7 @@ function update(root){
   if(node.nodeValue!==value)node.nodeValue=value;
  }
  for(const el of root.querySelectorAll('[placeholder],[aria-label]')){
-  if(el.closest(excluded))continue;
+  if(el.parentElement?.closest(excluded))continue;
   for(const name of ['placeholder','aria-label']){
    const current=el.getAttribute(name);if(current===null)continue;
    let original=attributeOriginals.get(el)||{};if(!original[name]&&(fa[current]||reverse[current]))original[name]=fa[current]?current:reverse[current];

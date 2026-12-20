@@ -11,6 +11,7 @@ function display(value) {
 export function createPayouts({request,verifyPayout,language=()=>"en"}) {
     const tr=(en,fa)=>language()==="fa"?fa:en;
     const $=id=>document.getElementById(id);
+    const statusText=value=>{const names={preview:"پیش‌نمایش",reserved:"رزرو‌شده",pending:"در انتظار",completed:"تکمیل‌شده",rejected:"ردشده",cancelled:"لغوشده",canceled:"لغوشده",failed:"ناموفق",unknown:"نامشخص",uncertain:"نامشخص"};return language()==="fa"?(names[String(value).toLowerCase()]||value):value;};
     let epoch=0,actor="",pending=null,quote=null,busy=false;
     const storage=()=>"fwd.payout.pending."+actor;
     function clear() {
@@ -32,7 +33,7 @@ export function createPayouts({request,verifyPayout,language=()=>"en"}) {
             if (current!==epoch || !r.ok || !Array.isArray(r.data?.items)) return;
             $("irr-withdrawals-list").replaceChildren(...r.data.items.map(item=>{
                 const card=document.createElement("article");card.className="transaction";
-                const label=document.createElement("p");label.textContent=[item.id,item.status,display(item.grossUnits)+" USD",item.rial+" IRR"].join(" · ");card.append(label);
+                const label=document.createElement("p");label.textContent=[item.id,statusText(item.status),display(item.grossUnits)+" USD",item.rial+" IRR"].join(" · ");card.append(label);
                 if (item.canCancel) {
                     const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent=tr('Cancel request','لغو درخواست');
                     b.onclick=()=>dialog("cancel",{id:item.id,rail:"bank"},tr('Cancel this IRR withdrawal?','این درخواست برداشت ریالی لغو شود؟'));card.append(b);
@@ -112,9 +113,9 @@ export function createPayouts({request,verifyPayout,language=()=>"en"}) {
                         tr('Expires ','انقضا ')+new Date(quote.expiresAt).toLocaleString()].join(" · ");
                     $("payout-accept").hidden=quote.status!=="preview";
                     $("payout-release").hidden=!["preview","reserved"].includes(quote.status);
-                    $("payout-status").textContent=tr('Status: ','وضعیت: ')+quote.status;
+                    $("payout-status").textContent=tr('Status: ','وضعیت: ')+statusText(quote.status);
                 } else {
-                    $("payout-status").textContent=tr('Status: ','وضعیت: ')+result.data.status;
+                    $("payout-status").textContent=tr('Status: ','وضعیت: ')+statusText(result.data.status);
                     $("payout-accept").hidden=true;
                     if ((quote?.rateSource || body.rail==="bank")) {
                         if (action==="confirm" && result.data.status==="reserved") {

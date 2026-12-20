@@ -24,7 +24,9 @@ export function createKYC({request,language=()=>"en"}) {
                 $(target).replaceChildren(...items.map(item=>{
                     const card=document.createElement("article");card.className="transaction";
                     const label=document.createElement("p");
-                    label.textContent=[item.id,admin?item.user_id:null,item.country,item.document_type,item.decision||"Pending",
+                    const faValues={IR:"ایران",TR:"ترکیه",OTHER:"سایر کشورها",identity_card:"کارت شناسایی",passport:"گذرنامه",pending:"در انتظار",approved:"تأییدشده",rejected:"ردشده"};
+                    const localize=value=>language()==="fa"?(faValues[value]||faValues[String(value).toLowerCase()]||value):value;
+                    label.textContent=[item.id,admin?item.user_id:null,localize(item.country),localize(item.document_type),localize(item.decision||"Pending"),
                         admin?item.evidence_ref:null,item.reason].filter(Boolean).join(" · ");card.append(label);
                     if (admin && !item.decision && item.evidence_ref) {
                         const reason=document.createElement("input");reason.maxLength=300;reason.placeholder=tr('Review reason','دلیل بررسی');
