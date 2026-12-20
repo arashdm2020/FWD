@@ -21,7 +21,7 @@ func (s *ProductionVoucherStore) Issue(ctx context.Context, token, key string, i
 	}
 	amount, err := parseAmount(input.Amount)
 	if err != nil || amount < 5*units || !supportedCurrency(input.Currency) ||
-		(input.Kind != "standard" && input.Kind != "vip") {
+		input.Kind != "standard" {
 		return result, ErrInvalid
 	}
 	if input.Days == 0 {

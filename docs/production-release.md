@@ -264,3 +264,17 @@ lowercase fingerprint. Keep the key and canonical identifiers off the API
 host. Use a single authoritative canonical person namespace across document
 types. Changing the key or namespace requires a reviewed migration of all
 existing bindings. Remove temporary files according to the retention policy.
+
+## Standard initial release
+
+VIP membership, administration, issuance and preferential fees are deferred.
+Production resolves all tiers to Standard. Database triggers reject production
+VIP grants and voucher mutations. Historical records remain available for
+authorized investigation. Standard transfers retain the 1% rate.
+
+The private Compose file uses a separate Sandbox project and binds port
+18080 to loopback. Supply a URL-safe random FWD_PRIVATE_DB_PASSWORD privately.
+Use docker compose -f compose.private.yaml up --build -d on the target host.
+The private stack uses synthetic identities and disables payout dispatch.
+Production installation and external financial routes remain subject to the
+release procedure above.

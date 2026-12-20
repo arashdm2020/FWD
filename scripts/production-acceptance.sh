@@ -90,6 +90,7 @@ docker run --rm --network "$network" \
     golang:1.25.5-bookworm go test -count=1 -run '^TestRestrictedTelegramIdentity$' ./backend/internal/identity
 docker exec "$pg" createdb -U fwd_test -T fwd_production_install_test production_acceptance
 sql() { docker exec -i "$pg" psql -X -q -v ON_ERROR_STOP=1 -U fwd_test -d production_acceptance "$@"; }
+sql < db/security/tests/production-standard-release.sql
 sql < db/security/tests/transfer-executor.sql
 sql < db/security/tests/production-voucher-issue.sql
 sql < db/security/tests/production-manual-irr.sql

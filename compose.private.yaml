@@ -1,0 +1,64 @@
+name: fwd-private
+services:
+  postgres:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_DB: fwd
+      POSTGRES_USER: fwd
+      POSTGRES_PASSWORD: ${FWD_PRIVATE_DB_PASSWORD:?set private database password}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U fwd -d fwd"]
+      interval: 3s
+      retries: 20
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: [migrate]
+    environment: &sandbox
+      FWD_ENV: sandbox
+      FWD_FIXTURE_AUTH: "true"
+      FWD_ORIGIN: http://localhost:18080
+      FWD_ADDR: 0.0.0.0:8081
+      FWD_DISABLE_PAYOUT_DISPATCH: "true"
+      FWD_VOUCHER_KEY_FILE: /var/lib/fwd/keys/sandbox.key
+      DATABASE_URL: postgres://fwd:${FWD_PRIVATE_DB_PASSWORD:?set private database password}@postgres:5432/fwd?sslmode=disable
+    volumes:
+      - keys:/var/lib/fwd/keys
+    networks: [database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment: *sandbox
+    volumes:
+      - keys:/var/lib/fwd/keys
+    networks: [database, application]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8081/readyz"]
+      interval: 5s
+      retries: 20
+  web:
+    build: ./web
+    ports:
+      - "127.0.0.1:18080:8080"
+    networks: [application]
+    depends_on:
+      api:
+        condition: service_healthy
+networks:
+  database:
+    internal: true
+  application:
+volumes:
+  postgres:
+  keys:

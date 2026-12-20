@@ -26,7 +26,7 @@ export function createFinancialPolicy({request}) {
             $("financial-policy-form").hidden=!current.canManage;
             const f=current.financial;
             $("financial-policy-current").textContent="Financial v"+f.version+" · Voucher v"+(current.voucher?.version ?? 0)+
-                " · Transfer 1% / VIP 0.1% · Limits in USD micro-units";
+                " · Transfer 1% · Limits in USD micro-units";
             $("policy-issue").value=f.issuanceUnits;
             $("policy-withdraw").value=f.withdrawalUnits;
             $("policy-verified").value=f.verifiedWithdrawalUnits;
