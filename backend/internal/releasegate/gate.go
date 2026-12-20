@@ -61,6 +61,16 @@ func Verify(document, signature, publicKey []byte, build, manifest string, now t
 }
 
 func Load(manifest string, now time.Time) (Authorization, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return Authorization{}, ErrDenied
+	}
+	return LoadForExecutable(manifest, now, exe)
+}
+
+// LoadForExecutable verifies the authorization against the specified release binary.
+// Workers use the API binary shipped in the same pinned image.
+func LoadForExecutable(manifest string, now time.Time, exe string) (Authorization, error) {
 	document, e := dbrole.ReadPrivateFile(os.Getenv("FWD_RELEASE_AUTHORIZATION_FILE"))
 	if e != nil {
 		return Authorization{}, ErrDenied
@@ -78,10 +88,6 @@ func Load(manifest string, now time.Time) (Authorization, error) {
 		return Authorization{}, ErrDenied
 	}
 	pub, e := base64.StdEncoding.DecodeString(key)
-	if e != nil {
-		return Authorization{}, ErrDenied
-	}
-	exe, e := os.Executable()
 	if e != nil {
 		return Authorization{}, ErrDenied
 	}

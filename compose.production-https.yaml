@@ -1,0 +1,17 @@
+# Apply only after signed release authorization and ingress review.
+services:
+  web:
+    networks: [application, ingress]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${FWD_INGRESS_NETWORK:?set existing Traefik network}
+      traefik.http.routers.fwd-production.rule: Host(`fwd.foxwd.tech`)
+      traefik.http.routers.fwd-production.entrypoints: ${FWD_TLS_ENTRYPOINT:?set TLS entrypoint}
+      traefik.http.routers.fwd-production.tls: "true"
+      traefik.http.routers.fwd-production.tls.certresolver: ${FWD_TLS_RESOLVER:?set TLS resolver}
+      traefik.http.routers.fwd-production.service: fwd-production
+      traefik.http.services.fwd-production.loadbalancer.server.port: "8080"
+networks:
+  ingress:
+    external: true
+    name: ${FWD_INGRESS_NETWORK:?set existing Traefik network}

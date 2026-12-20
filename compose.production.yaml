@@ -1,0 +1,440 @@
+# Dedicated production project. No public listener or financial workers by default.
+name: fwd-production
+services:
+  postgres:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_DB: fwd_production
+      POSTGRES_USER: fwd_owner
+      POSTGRES_PASSWORD_FILE: /run/fwd/owner
+    volumes:
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/db-passwords/owner
+        target: /run/fwd/owner
+        read_only: true
+        bind:
+          create_host_path: false
+      - postgres:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U fwd_owner -d fwd_production"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    labels:
+      traefik.enable: "false"
+    restart: unless-stopped
+  migrate:
+    image: ${FWD_API_IMAGE:?set tested API image}
+    profiles: [maintenance]
+    entrypoint: [fwd-production-migrate]
+    environment:
+      FWD_MIGRATION_DATABASE_URL_FILE: /run/fwd/owner.dsn
+    volumes:
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/owner.dsn
+        target: /run/fwd/owner.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [database]
+    labels:
+      traefik.enable: "false"
+  provision:
+    image: postgres:17.6-alpine
+    profiles: [maintenance]
+    entrypoint: ["/bin/sh", "/opt/provision.sh"]
+    volumes:
+      - ./deploy/production/provision.sh:/opt/provision.sh:ro
+      - ./deploy/production/roles.sql:/opt/roles.sql:ro
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/db-passwords
+        target: /run/fwd/passwords
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [database]
+    labels:
+      traefik.enable: "false"
+  preflight:
+    image: ${FWD_API_IMAGE:?set tested API image}
+    profiles: [maintenance]
+    entrypoint: [fwd-production-preflight]
+    environment:
+      FWD_ENV: production
+      FWD_FIXTURE_AUTH: "false"
+      FWD_PRODUCTION_MODE: identity-only
+      FWD_ORIGIN: https://fwd.foxwd.tech
+      FWD_ADDR: 0.0.0.0:8081
+      FWD_CONSUMER_DATABASE_URL_FILE: /run/fwd/consumer.dsn
+      FWD_IDENTITY_DATABASE_URL_FILE: /run/fwd/identity.dsn
+      FWD_PASSKEY_DATABASE_URL_FILE: /run/fwd/passkey.dsn
+      FWD_MERCHANT_MANAGEMENT_DATABASE_URL_FILE: /run/fwd/merchant.dsn
+      FWD_TREASURY_REVIEW_DATABASE_URL_FILE: /run/fwd/treasury.dsn
+      FWD_VOUCHER_REVIEW_DATABASE_URL_FILE: /run/fwd/voucher.dsn
+      FWD_TELEGRAM_BOT_TOKEN_FILE: /run/fwd/bot-token
+      FWD_TELEGRAM_WEBHOOK_SECRET_FILE: /run/fwd/telegram-secret
+      FWD_VOUCHER_KEY_DIRECTORY: /run/fwd/keys
+      FWD_VOUCHER_KEY_VERSIONS: ${FWD_VOUCHER_KEY_VERSIONS:-1}
+      FWD_VOUCHER_KEY_ACTIVE: ${FWD_VOUCHER_KEY_ACTIVE:-1}
+    volumes:
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/consumer.dsn
+        target: /run/fwd/consumer.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/identity.dsn
+        target: /run/fwd/identity.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/passkey.dsn
+        target: /run/fwd/passkey.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/merchant.dsn
+        target: /run/fwd/merchant.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/treasury.dsn
+        target: /run/fwd/treasury.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/voucher.dsn
+        target: /run/fwd/voucher.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/bot-token
+        target: /run/fwd/bot-token
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/telegram-secret
+        target: /run/fwd/telegram-secret
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/voucher-keys
+        target: /run/fwd/keys
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [database]
+    labels:
+      traefik.enable: "false"
+  api:
+    image: ${FWD_API_IMAGE:?set tested API image}
+    profiles: [release]
+    entrypoint: [fwd-production-api]
+    environment:
+      FWD_ENV: production
+      FWD_FIXTURE_AUTH: "false"
+      FWD_PRODUCTION_MODE: financial-release
+      FWD_ORIGIN: https://fwd.foxwd.tech
+      FWD_ADDR: 0.0.0.0:8081
+      FWD_PRODUCTION_RELEASE_ENABLED: ${FWD_PRODUCTION_RELEASE_ENABLED:-false}
+      FWD_RELEASE_AUTHORIZATION_FILE: /run/fwd/release.json
+      FWD_RELEASE_SIGNATURE_FILE: /run/fwd/release.sig
+      FWD_RELEASE_PUBLIC_KEY_FILE: /run/fwd/release.pub
+      FWD_CONSUMER_DATABASE_URL_FILE: /run/fwd/consumer.dsn
+      FWD_IDENTITY_DATABASE_URL_FILE: /run/fwd/identity.dsn
+      FWD_PASSKEY_DATABASE_URL_FILE: /run/fwd/passkey.dsn
+      FWD_MERCHANT_MANAGEMENT_DATABASE_URL_FILE: /run/fwd/merchant.dsn
+      FWD_TREASURY_REVIEW_DATABASE_URL_FILE: /run/fwd/treasury.dsn
+      FWD_VOUCHER_REVIEW_DATABASE_URL_FILE: /run/fwd/voucher.dsn
+      FWD_TELEGRAM_BOT_TOKEN_FILE: /run/fwd/bot-token
+      FWD_TELEGRAM_WEBHOOK_SECRET_FILE: /run/fwd/telegram-secret
+      FWD_VOUCHER_KEY_DIRECTORY: /run/fwd/keys
+      FWD_VOUCHER_KEY_VERSIONS: ${FWD_VOUCHER_KEY_VERSIONS:-1}
+      FWD_VOUCHER_KEY_ACTIVE: ${FWD_VOUCHER_KEY_ACTIVE:-1}
+    volumes:
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/consumer.dsn
+        target: /run/fwd/consumer.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/identity.dsn
+        target: /run/fwd/identity.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/passkey.dsn
+        target: /run/fwd/passkey.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/merchant.dsn
+        target: /run/fwd/merchant.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/treasury.dsn
+        target: /run/fwd/treasury.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/voucher.dsn
+        target: /run/fwd/voucher.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.json
+        target: /run/fwd/release.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.sig
+        target: /run/fwd/release.sig
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.pub
+        target: /run/fwd/release.pub
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/bot-token
+        target: /run/fwd/bot-token
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/telegram-secret
+        target: /run/fwd/telegram-secret
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/voucher-keys
+        target: /run/fwd/keys
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [database, application]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8081/readyz"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    labels:
+      traefik.enable: "false"
+    restart: unless-stopped
+  web:
+    image: ${FWD_WEB_IMAGE:?set tested web image}
+    profiles: [release]
+    ports:
+      - "127.0.0.1:${FWD_WEB_PORT:-18082}:8080"
+    networks: [application]
+    depends_on:
+      api:
+        condition: service_healthy
+    labels:
+      traefik.enable: "false"
+    restart: unless-stopped
+  voucher-worker:
+    image: ${FWD_API_IMAGE:?set tested API image}
+    profiles: [workers]
+    entrypoint: [fwd-voucher-worker]
+    environment:
+      FWD_PRODUCTION_RELEASE_ENABLED: ${FWD_PRODUCTION_RELEASE_ENABLED:-false}
+      FWD_RELEASE_AUTHORIZATION_FILE: /run/fwd/release.json
+      FWD_RELEASE_SIGNATURE_FILE: /run/fwd/release.sig
+      FWD_RELEASE_PUBLIC_KEY_FILE: /run/fwd/release.pub
+      FWD_VOUCHER_WORKER_DATABASE_URL_FILE: /run/fwd/voucher_worker.dsn
+    volumes:
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.json
+        target: /run/fwd/release.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.sig
+        target: /run/fwd/release.sig
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.pub
+        target: /run/fwd/release.pub
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/voucher_worker.dsn
+        target: /run/fwd/voucher_worker.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [database]
+    labels:
+      traefik.enable: "false"
+    restart: unless-stopped
+  payout-worker:
+    image: ${FWD_API_IMAGE:?set tested API image}
+    profiles: [workers]
+    entrypoint: [fwd-payout-expiry-worker]
+    environment:
+      FWD_PRODUCTION_RELEASE_ENABLED: ${FWD_PRODUCTION_RELEASE_ENABLED:-false}
+      FWD_RELEASE_AUTHORIZATION_FILE: /run/fwd/release.json
+      FWD_RELEASE_SIGNATURE_FILE: /run/fwd/release.sig
+      FWD_RELEASE_PUBLIC_KEY_FILE: /run/fwd/release.pub
+      FWD_PAYOUT_EXPIRY_DATABASE_URL_FILE: /run/fwd/payout_worker.dsn
+    volumes:
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.json
+        target: /run/fwd/release.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.sig
+        target: /run/fwd/release.sig
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.pub
+        target: /run/fwd/release.pub
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/payout_worker.dsn
+        target: /run/fwd/payout_worker.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [database]
+    labels:
+      traefik.enable: "false"
+    restart: unless-stopped
+  telegram-worker:
+    image: ${FWD_API_IMAGE:?set tested API image}
+    profiles: [workers]
+    entrypoint: [fwd-telegram-delivery-worker]
+    environment:
+      FWD_PRODUCTION_RELEASE_ENABLED: ${FWD_PRODUCTION_RELEASE_ENABLED:-false}
+      FWD_RELEASE_AUTHORIZATION_FILE: /run/fwd/release.json
+      FWD_RELEASE_SIGNATURE_FILE: /run/fwd/release.sig
+      FWD_RELEASE_PUBLIC_KEY_FILE: /run/fwd/release.pub
+      FWD_TELEGRAM_DELIVERY_DATABASE_URL_FILE: /run/fwd/telegram_worker.dsn
+      FWD_TELEGRAM_DELIVERY_ENABLED: ${FWD_TELEGRAM_DELIVERY_ENABLED:-false}
+      FWD_TELEGRAM_BOT_TOKEN_FILE: /run/fwd/bot-token
+      FWD_ORIGIN: https://fwd.foxwd.tech
+    volumes:
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.json
+        target: /run/fwd/release.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.sig
+        target: /run/fwd/release.sig
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.pub
+        target: /run/fwd/release.pub
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/telegram_worker.dsn
+        target: /run/fwd/telegram_worker.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/bot-token
+        target: /run/fwd/bot-token
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [database, egress]
+    labels:
+      traefik.enable: "false"
+    restart: unless-stopped
+  webhook-worker:
+    image: ${FWD_API_IMAGE:?set tested API image}
+    profiles: [webhooks]
+    entrypoint: [fwd-webhook-worker]
+    environment:
+      FWD_PRODUCTION_RELEASE_ENABLED: ${FWD_PRODUCTION_RELEASE_ENABLED:-false}
+      FWD_RELEASE_AUTHORIZATION_FILE: /run/fwd/release.json
+      FWD_RELEASE_SIGNATURE_FILE: /run/fwd/release.sig
+      FWD_RELEASE_PUBLIC_KEY_FILE: /run/fwd/release.pub
+      FWD_WEBHOOK_DATABASE_URL_FILE: /run/fwd/webhook_worker.dsn
+      FWD_WEBHOOK_WORKER_ENABLED: ${FWD_WEBHOOK_WORKER_ENABLED:-false}
+      FWD_WEBHOOK_DESTINATIONS_FILE: /run/fwd/webhooks/destinations.json
+    volumes:
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.json
+        target: /run/fwd/release.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.sig
+        target: /run/fwd/release.sig
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.pub
+        target: /run/fwd/release.pub
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/webhook_worker.dsn
+        target: /run/fwd/webhook_worker.dsn
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/webhooks
+        target: /run/fwd/webhooks
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [database, egress]
+    labels:
+      traefik.enable: "false"
+    restart: unless-stopped
+networks:
+  database:
+    internal: true
+  application:
+    internal: true
+  egress: {}
+volumes:
+  postgres:

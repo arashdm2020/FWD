@@ -179,3 +179,34 @@ echo 'Existing foundation acceptance passed. Production activation requires the 
 
 # Validate the private deployment without publishing host ports.
 bash scripts/private-acceptance.sh
+
+# Validate the operational configuration without production credentials.
+bash scripts/production-deploy-config-check.sh
+
+# Provision the same dedicated logins used by the production Compose file.
+# All credentials below are disposable and the PostgreSQL container is isolated.
+docker exec "$pg" createdb -U fwd_test -T fwd_production_install_test fwd_production
+docker exec -i \
+  -e FWD_ROLE_CONSUMER_PASSWORD=ci-disposable \
+  -e FWD_ROLE_IDENTITY_PASSWORD=ci-disposable \
+  -e FWD_ROLE_PASSKEY_PASSWORD=ci-disposable \
+  -e FWD_ROLE_MERCHANT_PASSWORD=ci-disposable \
+  -e FWD_ROLE_TREASURY_PASSWORD=ci-disposable \
+  -e FWD_ROLE_VOUCHER_PASSWORD=ci-disposable \
+  -e FWD_ROLE_VOUCHER_WORKER_PASSWORD=ci-disposable \
+  -e FWD_ROLE_PAYOUT_WORKER_PASSWORD=ci-disposable \
+  -e FWD_ROLE_TELEGRAM_WORKER_PASSWORD=ci-disposable \
+  -e FWD_ROLE_WEBHOOK_WORKER_PASSWORD=ci-disposable \
+  "$pg" psql -X -q -v ON_ERROR_STOP=1 -U fwd_test -d fwd_production -f - < deploy/production/roles.sql
+docker exec -i -e PGPASSWORD=ci-disposable "$pg" psql -X -q -v ON_ERROR_STOP=1 \
+  -h 127.0.0.1 -U fwd_login_consumer -d fwd_production <<'SQL'
+SET ROLE fwd_runtime;
+DO $$
+BEGIN
+ IF has_table_privilege(current_user,'public.ledger_accounts','INSERT,UPDATE,DELETE')
+ OR has_table_privilege(current_user,'public.ledger_entries','INSERT,UPDATE,DELETE')
+ OR has_schema_privilege(current_user,'public','CREATE')
+ THEN RAISE EXCEPTION 'Runtime privilege boundary violated'; END IF;
+END $$;
+SQL
+echo 'Production login provisioning verified.'
