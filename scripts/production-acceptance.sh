@@ -68,24 +68,14 @@ docker run --rm --network "$network" \
     node:24.24.0-bookworm-slim sh -euc 'cp -a /source /tmp/web; cd /tmp/web; npm ci --no-audit --no-fund; npm run typecheck; npm run build; node --test tests/production-wallet.test.mjs'
 
 echo '=== Production schema and restricted transfer contract ==='
-docker exec "$pg" createdb -U fwd_test production_acceptance
+echo '=== Atomic production candidate installation and checksum verification ==='
+docker exec "$pg" createdb -U fwd_test fwd_production_install_test
+docker run --rm --network "$network" \
+    --mount "type=bind,src=$root,dst=/src,readonly" -w /src \
+    -e FWD_PRODUCTION_INSTALL_TEST_DATABASE_URL=postgres://fwd_test:disposable-only@db:5432/fwd_production_install_test?sslmode=disable \
+    golang:1.25.5-bookworm go test -count=1 -v -run '^TestProductionCandidateInstall$' ./db/migrations
+docker exec "$pg" createdb -U fwd_test -T fwd_production_install_test production_acceptance
 sql() { docker exec -i "$pg" psql -X -q -v ON_ERROR_STOP=1 -U fwd_test -d production_acceptance "$@"; }
-mapfile -t manifest < <(sed -n '/^var productionFoundationVersions = \[\]string{/,/^}/s/^[[:space:]]*"\([^"]*\.sql\)",[[:space:]]*$/\1/p' db/migrations/production_foundation.go)
-test "${#manifest[@]}" -gt 0
-for migration in "${manifest[@]}"; do
-    echo "Apply $migration"
-    sql < "db/migrations/$migration"
-done
-sql < db/bootstrap/production-finance.sql
-sql < db/bootstrap/production-vouchers.sql
-sql < db/bootstrap/production-vouchers.sql
-sql <<'SQL'
-CREATE ROLE fwd_runtime NOLOGIN NOINHERIT;
-CREATE ROLE fwd_ledger_writer NOLOGIN NOINHERIT;
-SQL
-for contract in ledger-privileges transfer-authorization transfer-policy transfer-executor execute-wallet-transfer production-preview voucher-runtime-boundary production-voucher-issue production-voucher-reveal production-passkeys production-voucher-disposition production-voucher-read production-voucher-split production-voucher-claim production-voucher-expiry production-voucher-transfer production-voucher-inbox production-voucher-refund-worker production-voucher-review production-treasury-accounting production-manual-irr-settlement production-irr-orders production-merchant-orders production-merchant-checkout production-merchant-reads production-merchant-delivery production-merchant-refunds production-treasury-reconciliation production-treasury-policy production-treasury-overview production-wallet-reads production-admin; do
-    sql < "db/security/$contract.sql"
-done
 sql < db/security/tests/transfer-executor.sql
 sql < db/security/tests/production-voucher-issue.sql
 sql < db/security/tests/production-manual-irr.sql
