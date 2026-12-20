@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -246,4 +247,48 @@ func TestProductionVoucherHTTP(t *testing.T) {
 		wallet != 89800000 || liability != 9900000 || fee != 300000 {
 		t.Fatal("voucher transfer financial conservation failed")
 	}
+	// A01: competing dispositions must retire the same parent exactly once.
+	issue.Amount = "20"
+	status, first = call("POST", "/v1/vouchers/command", "http-race-issue", issue)
+	if status != 200 || json.Unmarshal(first, &issued) != nil {
+		t.Fatal("race issuance failed")
+	}
+	status, first = call("POST", "/v1/vouchers/preview", "", finance.VoucherPreviewInput{
+		VoucherID: issued.VoucherID, Recipient: "httptestreceiver", Source: "code",
+	})
+	if status != 200 || json.Unmarshal(first, &quote) != nil {
+		t.Fatal("race preview failed")
+	}
+	commands := []finance.VoucherCommand{
+		{Action: "redeem", VoucherID: issued.VoucherID},
+		{Action: "split", VoucherID: issued.VoucherID, Weights: []int{1, 1}},
+		{Action: "send", RelatedID: quote.ID},
+	}
+	start := make(chan struct{})
+	results := make(chan int, 100)
+	for i := range 100 {
+		wg.Go(func() {
+			<-start
+			status, _ := call("POST", "/v1/vouchers/command", fmt.Sprintf("race-disposition-%d", i), commands[i%len(commands)])
+			results <- status
+		})
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	accepted, rejected = 0, 0
+	for status := range results {
+		switch status {
+		case 200:
+			accepted++
+		case 409:
+			rejected++
+		default:
+			t.Errorf("unexpected race status %d", status)
+		}
+	}
+	if accepted != 1 || rejected != 99 {
+		t.Fatalf("mixed disposition race: accepted=%d rejected=%d", accepted, rejected)
+	}
+
 }
