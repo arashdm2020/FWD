@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"net/http/httptest"
 	"os"
@@ -34,7 +35,12 @@ func TestProductionPasskeyCeremonies(t *testing.T) {
 	if err = admin.QueryRow(ctx, "SELECT current_database()").Scan(&db); err != nil || db != "fwd_voucher_http_test" {
 		t.Fatal("unexpected database")
 	}
-	if _, err = admin.Exec(ctx, "CREATE ROLE fwd_passkey_test LOGIN NOINHERIT; GRANT fwd_passkey_service TO fwd_passkey_test"); err != nil {
+	var passwordBytes [32]byte
+	if _, err = rand.Read(passwordBytes[:]); err != nil {
+		t.Fatal(err)
+	}
+	password := hex.EncodeToString(passwordBytes[:])
+	if _, err = admin.Exec(ctx, "CREATE ROLE fwd_passkey_test LOGIN NOINHERIT PASSWORD '"+password+"'; GRANT fwd_passkey_service TO fwd_passkey_test"); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := pgxpool.ParseConfig(dsn)
@@ -42,7 +48,7 @@ func TestProductionPasskeyCeremonies(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.ConnConfig.User = "fwd_passkey_test"
-	cfg.ConnConfig.Password = ""
+	cfg.ConnConfig.Password = password
 	cfg.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
 		_, err := c.Exec(ctx, "SET ROLE fwd_passkey_service")
 		return err
