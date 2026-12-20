@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport"
-          content="width=device-width, initial-scale=1">
+          content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="referrer" content="no-referrer">
     <meta name="color-scheme" content="dark light">
 
@@ -20,10 +20,10 @@
 <body>
     <main class="shell">
         <header class="header">
-            <div class="brand">FWD</div>
+            <div><div class="brand">FWD</div>
             <div class="subtitle">
                 Fixed-Value Dollar Voucher
-            </div>
+            </div></div>
 
             <button id="language"
                     class="secondary"
@@ -83,6 +83,36 @@
                     Financial operations are not enabled yet.
                 </div>
 
+                <div id="wallet" class="section" hidden>
+                    <div id="balances" aria-live="polite"></div>
+                    <div class="actions">
+                        <button id="transfer-open" type="button">Transfer</button>
+                        <button id="wallet-refresh" class="secondary" type="button">Refresh</button>
+                    </div>
+                    <form id="transfer-form" class="section" hidden>
+                        <h2 id="transfer-heading">Send money</h2>
+                        <label for="recipient" id="recipient-label">Recipient username</label>
+                        <input id="recipient" maxlength="33" autocomplete="off" required>
+                        <label for="currency" id="currency-label">Currency</label>
+                        <select id="currency"><option>USD</option><option>EUR</option></select>
+                        <label for="amount" id="amount-label">Amount</label>
+                        <input id="amount" inputmode="decimal" maxlength="27"
+                               pattern="[0-9]+([.][0-9]{1,6})?" required>
+                        <button id="preview" type="submit">Review transfer</button>
+                    </form>
+                    <p id="wallet-status" role="status" aria-live="polite"></p>
+                    <section class="section" aria-labelledby="history-heading">
+                        <h2 id="history-heading">Recent activity</h2>
+                        <div id="activity"></div>
+                    </section>
+                </div>
+                <dialog id="confirmation" aria-labelledby="confirm-heading">
+                    <h2 id="confirm-heading">Confirm transfer</h2>
+                    <dl id="quote"></dl>
+                    <p id="confirm-status" role="status" aria-live="polite"></p>
+                    <button id="confirm" type="button">Confirm</button>
+                    <button id="dismiss" class="secondary" type="button">Cancel</button>
+                </dialog>
                 <button id="logout"
                         class="secondary"
                         type="button">
@@ -99,7 +129,7 @@
         </section>
 
         <footer id="footer">
-            FWD Identity Service
+            FWD • Digital wallet
         </footer>
     </main>
 </body>

@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Run on a Docker-capable development host. Never accepts a database URL.
+set -Eeuo pipefail
+umask 077
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+root="$PWD"
+command -v docker >/dev/null
+command -v git >/dev/null
+test -f go.mod
+test -f db/migrations/production_foundation.go
+git diff --check
+
+# Unique containers and an isolated network. No host ports, no production
+# volumes, no inherited DB URLs or credentials.
+suffix="$(tr -d '-' </proc/sys/kernel/random/uuid)"
+name="fwd-acceptance-$suffix"
+network="$name"
+pg="$name-pg"
+api_image="$name-api"
+web_image="$name-web"
+temp="$(mktemp -d)"
+cleanup() {
+    docker rm -fv "$pg" >/dev/null 2>&1 || true
+    docker network rm "$network" >/dev/null 2>&1 || true
+    docker image rm "$api_image" "$web_image" >/dev/null 2>&1 || true
+    rm -rf -- "$temp"
+}
+trap cleanup EXIT
+docker network create "$network" >/dev/null
+docker run -d --name "$pg" --network "$network" --network-alias db \
+    -e POSTGRES_USER=fwd_test -e POSTGRES_PASSWORD=disposable-only \
+    -e POSTGRES_DB=fwd_test postgres:17.6-alpine >/dev/null
+for i in $(seq 1 60); do
+    if docker exec "$pg" pg_isready -h 127.0.0.1 -U fwd_test -d fwd_test >/dev/null 2>&1; then
+        break
+    fi
+    sleep 1
+done
+docker exec "$pg" pg_isready -h 127.0.0.1 -U fwd_test -d fwd_test
+
+echo '=== Go integration tests (disposable PostgreSQL) ==='
+docker run --rm --network "$network" \
+    --mount "type=bind,src=$root,dst=/src,readonly" -w /src \
+    -e FWD_TEST_DATABASE_URL=postgres://fwd_test:disposable-only@db:5432/fwd_test?sslmode=disable \
+    golang:1.25.5-bookworm bash -euc 'test -z "$(gofmt -l backend db)"; go test -count=1 ./...; go vet ./...'
+
+echo '=== Web tests and build ==='
+docker run --rm --network "$network" \
+    --mount "type=bind,src=$root/web,dst=/source,readonly" \
+    node:24.24.0-bookworm-slim sh -euc 'cp -a /source /tmp/web; cd /tmp/web; npm ci --no-audit --no-fund; npm run typecheck; npm run build; node --test tests/production-wallet.test.mjs'
+
+echo '=== Production schema and restricted transfer contract ==='
+docker exec "$pg" createdb -U fwd_test production_acceptance
+sql() { docker exec -i "$pg" psql -X -q -v ON_ERROR_STOP=1 -U fwd_test -d production_acceptance "$@"; }
+mapfile -t manifest < <(sed -n '/^var productionFoundationVersions = \[\]string{/,/^}/s/^[[:space:]]*"\([^"]*\.sql\)",[[:space:]]*$/\1/p' db/migrations/production_foundation.go)
+test "${#manifest[@]}" -gt 0
+for migration in "${manifest[@]}"; do
+    echo "Apply $migration"
+    sql < "db/migrations/$migration"
+done
+sql < db/bootstrap/production-finance.sql
+sql < db/bootstrap/production-vouchers.sql
+sql < db/bootstrap/production-vouchers.sql
+sql <<'SQL'
+CREATE ROLE fwd_runtime NOLOGIN NOINHERIT;
+CREATE ROLE fwd_ledger_writer NOLOGIN NOINHERIT;
+SQL
+for contract in ledger-privileges transfer-authorization transfer-policy transfer-executor execute-wallet-transfer production-preview voucher-runtime-boundary; do
+    sql < "db/security/$contract.sql"
+done
+sql < db/security/tests/transfer-executor.sql
+
+echo '=== Disposable backup and restore ==='
+docker exec "$pg" pg_dump -U fwd_test -Fc production_acceptance > "$temp/backup.dump"
+docker exec "$pg" createdb -U fwd_test production_restored
+docker exec -i "$pg" pg_restore -U fwd_test --exit-on-error -d production_restored < "$temp/backup.dump"
+for database in production_acceptance production_restored; do
+    docker exec "$pg" psql -X -A -t -v ON_ERROR_STOP=1 -U fwd_test -d "$database" -c \
+        "SELECT currency, purpose, count(*), sum(balance), sum(reserved) FROM ledger_accounts GROUP BY currency,purpose ORDER BY currency,purpose" > "$temp/$database.ledger"
+done
+diff -u "$temp/production_acceptance.ledger" "$temp/production_restored.ledger"
+
+echo '=== Build release images without starting production ==='
+docker build -f backend/Dockerfile -t "$api_image" .
+docker build -t "$web_image" web
+echo 'Existing foundation acceptance passed. Production activation requires the remaining execution contracts and end-to-end tests.'

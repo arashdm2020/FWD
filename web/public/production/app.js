@@ -1,5 +1,7 @@
 "use strict";
 
+import { createWallet } from "./wallet.js";
+
 const $ = id => document.getElementById(id);
 const telegram = window.Telegram?.WebApp;
 
@@ -86,6 +88,7 @@ function renderLanguage() {
     $("financial-notice").textContent = text("notice");
 
     status(currentStatus);
+    wallet.render();
 }
 
 function setBusy(value) {
@@ -137,6 +140,7 @@ function showProfile(profile) {
 
     status("authenticated");
     renderLanguage();
+    wallet.open(profile);
 }
 
 async function authenticate(username = "") {
@@ -283,6 +287,7 @@ $("logout").addEventListener("click", async () => {
             return;
         }
 
+        wallet.clear();
         signedOut = true;
         authenticated = false;
 
@@ -302,6 +307,20 @@ $("logout").addEventListener("click", async () => {
     }
 });
 
+const wallet = createWallet({request, language: () => language, onExpired: () => {
+    wallet.clear();
+    authenticated = false;
+    $("profile").hidden = true;
+    status("expired");
+    renderLanguage();
+}});
+
+function syncTheme() {
+    const theme = telegram?.colorScheme;
+    if (theme === "dark" || theme === "light") document.documentElement.dataset.theme = theme;
+}
+syncTheme();
+telegram?.onEvent?.("themeChanged", syncTheme);
 telegram?.ready();
 telegram?.expand();
 
