@@ -168,6 +168,30 @@
                         <button id="crypto-cancel" class="secondary" type="button">Cancel</button>
                     </dialog>
                 </section>
+                <section id="kyc-section" class="section" hidden>
+                    <h2>Identity verification</h2>
+                    <div id="kyc-history"></div>
+                    <form id="kyc-form">
+                        <label for="kyc-country">Country</label><select id="kyc-country"><option value="IR">Iran</option><option value="TR">Türkiye</option><option value="OTHER">Other</option></select>
+                        <label for="kyc-document">Document type</label><select id="kyc-document"><option value="identity_card">Identity card</option><option value="passport">Passport</option></select>
+                        <label for="kyc-evidence">Secure evidence reference</label><input id="kyc-evidence" pattern="[A-Za-z0-9._:-]{1,100}" required>
+                        <button type="submit">Review verification request</button>
+                    </form>
+                </section>
+                <section id="kyc-admin" class="section" hidden>
+                    <h2>Identity review</h2><div id="kyc-queue"></div>
+                    <form id="kyc-revoke-form" hidden>
+                        <label for="kyc-revoke-user">User ID</label><input id="kyc-revoke-user" maxlength="36" required>
+                        <label for="kyc-revoke-reason">Reason</label><input id="kyc-revoke-reason" maxlength="300" required>
+                        <button type="submit">Review revocation</button>
+                    </form>
+                </section>
+                <p id="kyc-status" role="status" aria-live="polite"></p>
+                <dialog id="kyc-dialog" aria-label="Confirm identity action">
+                    <p id="kyc-summary"></p>
+                    <button id="kyc-confirm" type="button">Confirm</button>
+                    <button id="kyc-cancel" class="secondary" type="button">Cancel</button>
+                </dialog>
                 <section id="crypto-review" class="section" hidden>
                     <h2>Crypto deposit review</h2>
                     <button id="crypto-review-refresh" class="secondary" type="button">Refresh queue</button>
