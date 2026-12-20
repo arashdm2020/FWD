@@ -2,7 +2,9 @@
 
 ## Current activation status
 
-The public production startup and migration guards remain closed. Passing
+The default API entrypoint remains identity-only in production. A separate
+financial entrypoint requires a signed, expiring release authorization and
+is disabled by default. Passing
 foundation acceptance verifies the contracts actually included in the test
 suite. It does not authorize activation of the treasury, merchant, voucher
 transfer, refund, administrative or other incomplete production operations.
@@ -169,11 +171,43 @@ their respective private files. Mount voucher keys under
 `FWD_VOUCHER_KEY_DIRECTORY` as `voucher-vN.key` and configure
 `FWD_VOUCHER_KEY_VERSIONS` and `FWD_VOUCHER_KEY_ACTIVE`.
 
-The preflight is not a public release switch. The API entrypoint still runs
-identity-only mode. External settlement routes require independently
+The preflight is not a public release switch. The default API entrypoint
+still runs identity-only mode. External settlement routes require independently
 provisioned policies, liquidity and verified provider evidence. Keep
 dispatchers disabled until the operational release is authorized. Use
 `fwd-voucher-worker` and `fwd-payout-expiry-worker` with dedicated private
 credentials in `FWD_VOUCHER_WORKER_DATABASE_URL_FILE` and
 `FWD_PAYOUT_EXPIRY_DATABASE_URL_FILE` respectively. The Telegram worker uses
 `FWD_TELEGRAM_DELIVERY_DATABASE_URL_FILE` and must be explicitly enabled.
+
+## Financial release entrypoint
+
+The image contains `fwd-production-api`. It refuses to listen unless
+`FWD_PRODUCTION_RELEASE_ENABLED=true`, `FWD_PRODUCTION_MODE=financial-release`,
+all restricted services and the installed manifest validate, and the offline
+release authorization verifies. The authorization expires at its stated
+deadline and the listener stops. Keep the default image entrypoint until the
+independent release decision is recorded.
+
+Run `fwd-production-api --manifest-digest` inside the exact image to obtain
+the embedded manifest digest. Hash the executable itself with SHA-256 in
+that image. The offline release authority signs the exact authorization JSON
+bytes with Ed25519. The JSON contains `buildSha256`, `manifestSha256`,
+`origin`, `notBefore`, `expiresAt`, and an `evidence` object with SHA-256
+digests for product, engineering, finance, security, operations and market.
+These identify retained, independently reviewed evidence for the exact build.
+Use RFC 3339 UTC timestamps and lowercase hexadecimal digests.
+
+Mount the document as `FWD_RELEASE_AUTHORIZATION_FILE`, the base64 signature
+as `FWD_RELEASE_SIGNATURE_FILE`, and the trusted base64 public key as
+`FWD_RELEASE_PUBLIC_KEY_FILE`. Protect the public key's integrity through
+deployment configuration controlled independently of the application.
+Never mount the signing key in the application. An authorization is not
+evidence of provider approval by itself. Review route-specific approvals,
+liquidity, custody limits, monitoring and recovery evidence before signing.
+Do not enable a route whose approvals have expired.
+
+The release entrypoint does not start delivery or expiry workers. Deploy
+each required worker separately using its dedicated role, monitor its
+health and verify its recovery behavior before opening traffic. Disable
+public traffic and stop financial workers on revocation or incident.

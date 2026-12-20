@@ -7,6 +7,7 @@ COPY db ./db
 RUN CGO_ENABLED=0 go build -trimpath -o /fwd-api ./backend/cmd/api && \
     CGO_ENABLED=0 go build -trimpath -o /fwd-webhook-worker ./backend/cmd/webhook-worker && \
     CGO_ENABLED=0 go build -trimpath -o /fwd-production-migrate ./backend/cmd/production-migrate && \
+    CGO_ENABLED=0 go build -trimpath -o /fwd-production-api ./backend/cmd/production-api && \
     CGO_ENABLED=0 go build -trimpath -o /fwd-production-preflight ./backend/cmd/production-preflight && \
     CGO_ENABLED=0 go build -trimpath -o /fwd-voucher-worker ./backend/cmd/voucher-worker && \
     CGO_ENABLED=0 go build -trimpath -o /fwd-telegram-delivery-worker ./backend/cmd/telegram-delivery-worker && \
@@ -16,6 +17,7 @@ FROM alpine:3.23.2
 COPY --from=build /fwd-api /usr/local/bin/fwd-api
 COPY --from=build /fwd-webhook-worker /usr/local/bin/fwd-webhook-worker
 COPY --from=build /fwd-production-migrate /usr/local/bin/fwd-production-migrate
+COPY --from=build /fwd-production-api /usr/local/bin/fwd-production-api
 COPY --from=build /fwd-production-preflight /usr/local/bin/fwd-production-preflight
 COPY --from=build /fwd-voucher-worker /usr/local/bin/fwd-voucher-worker
 COPY --from=build /fwd-telegram-delivery-worker /usr/local/bin/fwd-telegram-delivery-worker

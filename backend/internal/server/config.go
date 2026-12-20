@@ -12,24 +12,32 @@ import (
 )
 
 type Config struct {
-	TelegramBotToken       string
-	TelegramWebhookSecret  string
-	ProductionIdentityOnly bool
-	Environment            string
-	FixtureAuth            bool
-	Origin                 string
-	Addr                   string
-	DatabaseURL            string
-	ManualDepositCard      string
+	TelegramBotToken           string
+	TelegramWebhookSecret      string
+	ProductionIdentityOnly     bool
+	ProductionFinancialRelease bool
+	Environment                string
+	FixtureAuth                bool
+	Origin                     string
+	Addr                       string
+	DatabaseURL                string
+	ManualDepositCard          string
 }
 
-func LoadConfig() (Config, error) { return loadConfig(false) }
+func LoadConfig() (Config, error) { return loadConfig(false, false) }
 
 // LoadPreflightConfig reads the restricted consumer credential without
 // exposing it through the process environment.
-func LoadPreflightConfig() (Config, error) { return loadConfig(true) }
+func LoadPreflightConfig() (Config, error) { return loadConfig(true, false) }
 
-func loadConfig(preflight bool) (Config, error) {
+// LoadReleaseConfig is used only by the separately authorized release entrypoint.
+func LoadReleaseConfig() (Config, error) { return loadConfig(true, true) }
+
+func (c Config) ProductionRoutesEnabled() bool {
+	return c.ProductionIdentityOnly || c.ProductionFinancialRelease
+}
+
+func loadConfig(preflight, release bool) (Config, error) {
 	fixture, err := strconv.ParseBool(setting("FWD_FIXTURE_AUTH", "true"))
 	if err != nil {
 		return Config{}, errors.New("invalid FWD_FIXTURE_AUTH")
@@ -54,37 +62,21 @@ func loadConfig(preflight bool) (Config, error) {
 		config.DatabaseURL = value
 	}
 	if config.Environment == "production" {
-		config.ProductionIdentityOnly =
-			os.Getenv("FWD_PRODUCTION_MODE") == "identity-only"
+		mode := os.Getenv("FWD_PRODUCTION_MODE")
+		config.ProductionIdentityOnly = mode == "identity-only" && !release
+		config.ProductionFinancialRelease = mode == "financial-release" && release
 
-		tokenFile := os.Getenv("FWD_TELEGRAM_BOT_TOKEN_FILE")
-
-		if tokenFile == "" {
-			return Config{}, errors.New(
-				"Telegram bot token file is required",
-			)
-		}
-
-		data, err := os.ReadFile(tokenFile)
-
+		token, err := dbrole.ReadSecret(os.Getenv("FWD_TELEGRAM_BOT_TOKEN_FILE"))
 		if err != nil {
-			return Config{}, errors.New(
-				"cannot read Telegram bot token file",
-			)
+			return Config{}, errors.New("Telegram bot token file unavailable")
 		}
-
-		config.TelegramBotToken = strings.TrimSpace(
-			string(data),
-		)
+		config.TelegramBotToken = token
 		if file := os.Getenv("FWD_TELEGRAM_WEBHOOK_SECRET_FILE"); file != "" {
-			secret, err := os.ReadFile(file)
-			if err != nil {
-				return Config{}, errors.New("cannot read Telegram webhook secret file")
+			secret, err := dbrole.ReadSecret(file)
+			if err != nil || !telegramWebhookSecretPattern.MatchString(secret) {
+				return Config{}, errors.New("invalid Telegram webhook secret file")
 			}
-			config.TelegramWebhookSecret = strings.TrimSpace(string(secret))
-			if !telegramWebhookSecretPattern.MatchString(config.TelegramWebhookSecret) {
-				return Config{}, errors.New("invalid Telegram webhook secret")
-			}
+			config.TelegramWebhookSecret = secret
 		}
 
 	}
@@ -100,7 +92,7 @@ func (c Config) validate() error {
 			return errors.New("fixture authentication is forbidden in production")
 		}
 
-		if !c.ProductionIdentityOnly {
+		if !c.ProductionRoutesEnabled() {
 			return errors.New(
 				"production financial mode is not enabled",
 			)

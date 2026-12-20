@@ -226,3 +226,18 @@ func VerifyProductionCandidate(ctx context.Context, db *pgxpool.Pool) error {
 
 	return tx.Commit(ctx)
 }
+
+// ProductionManifestDigest identifies the exact embedded installation contract.
+func ProductionManifestDigest() (string, error) {
+	h := sha256.New()
+	for _, item := range productionInstallItems() {
+		raw, err := fs.ReadFile(item.source, item.path)
+		if err != nil {
+			return "", err
+		}
+		sum := sha256.Sum256(raw)
+		fmt.Fprintf(h, "%s\x00", item.name)
+		h.Write(sum[:])
+	}
+	return fmt.Sprintf("%x", h.Sum(nil)), nil
+}

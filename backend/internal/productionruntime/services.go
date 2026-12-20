@@ -47,7 +47,7 @@ func (s *Services) Close() {
 	}
 }
 func Open(ctx context.Context, c server.Config) (out *Services, err error) {
-	if c.Environment != "production" || !c.ProductionIdentityOnly || c.FixtureAuth || c.Origin != "https://fwd.foxwd.tech" ||
+	if c.Environment != "production" || !c.ProductionRoutesEnabled() || c.FixtureAuth || c.Origin != "https://fwd.foxwd.tech" ||
 		c.TelegramBotToken == "" || c.TelegramWebhookSecret == "" {
 		return nil, ErrConfiguration
 	}

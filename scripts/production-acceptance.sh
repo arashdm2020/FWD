@@ -138,6 +138,17 @@ diff -u "$temp/production_acceptance.ledger" "$temp/production_restored.ledger"
 echo '=== Build release images without starting production ==='
 docker build -f backend/Dockerfile -t "$api_image" .
 docker build -t "$web_image" web
+echo '=== Production release guard ==='
+digest="$(docker run --rm --network none --entrypoint fwd-production-api "$api_image" --manifest-digest)"
+[[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+if docker run --rm --network none --entrypoint fwd-production-api "$api_image" >/dev/null 2>&1; then
+    echo "Production listener accepted missing authorization" >&2
+    exit 1
+fi
+if docker run --rm --network none -e FWD_PRODUCTION_RELEASE_ENABLED=true --entrypoint fwd-production-api "$api_image" >/dev/null 2>&1; then
+    echo "Production listener accepted missing configuration" >&2
+    exit 1
+fi
 echo '=== Isolated image startup and reverse proxy readiness ==='
 docker exec "$pg" createdb -U fwd_test fwd_smoke
 api_env=(

@@ -50,7 +50,7 @@ func buildHandlerWithProductionVouchers(config Config, db *pgxpool.Pool, voucher
 // HandlerWithProductionServices connects independently restricted service pools.
 // The caller must enforce the production release gate before serving traffic.
 func HandlerWithProductionServices(config Config, identityStore identity.Store, vouchers *finance.ProductionVoucherStore, service *passkey.Service) http.Handler {
-	if config.Environment != "production" || !config.ProductionIdentityOnly || config.FixtureAuth ||
+	if config.Environment != "production" || !config.ProductionRoutesEnabled() || config.FixtureAuth ||
 		!identityStore.Restricted || identityStore.Scope.Environment != "production" || identityStore.Scope.Brand != "fwd" ||
 		identityStore.DB == nil || vouchers == nil || vouchers.DB == nil || vouchers.Environment != "production" || vouchers.Brand != "fwd" ||
 		vouchers.MerchantManager == nil || vouchers.TreasuryReview == nil || vouchers.VoucherReview == nil || service == nil {
@@ -88,7 +88,7 @@ func buildHandlerWithServices(config Config, db *pgxpool.Pool, vouchers finance.
 		write(w, 200, map[string]any{"environment": config.Environment, "brand": api.store.Scope.Brand, "fixtureAuth": config.FixtureAuth})
 	})
 	mux.HandleFunc("GET /v1/me", api.profile)
-	if config.Environment == "production" && config.ProductionIdentityOnly && !config.FixtureAuth && len(passkeys) == 1 && passkeys[0] != nil {
+	if config.Environment == "production" && config.ProductionRoutesEnabled() && !config.FixtureAuth && len(passkeys) == 1 && passkeys[0] != nil {
 		passkeyRoutes(mux, passkeys[0])
 		payoutPasskeyRoutes(mux, passkeys[0])
 	}
@@ -104,7 +104,7 @@ func buildHandlerWithServices(config Config, db *pgxpool.Pool, vouchers finance.
 	if config.Environment == "sandbox" ||
 		(config.Environment == "production" &&
 			productionFinance &&
-			config.ProductionIdentityOnly &&
+			config.ProductionRoutesEnabled() &&
 			!config.FixtureAuth &&
 			config.TelegramBotToken != "") {
 		api.financialRoutes(mux)
@@ -137,11 +137,11 @@ func buildHandlerWithServices(config Config, db *pgxpool.Pool, vouchers finance.
 		api.manualTreasuryRoutes(mux)
 	}
 
-	if config.Environment == "production" && config.ProductionIdentityOnly && config.TelegramWebhookSecret != "" {
+	if config.Environment == "production" && config.ProductionRoutesEnabled() && config.TelegramWebhookSecret != "" {
 		mux.HandleFunc("POST /telegram/webhook", telegramWebhook(config.TelegramWebhookSecret, config.Origin))
 	}
 	if config.Environment == "production" &&
-		config.ProductionIdentityOnly {
+		config.ProductionRoutesEnabled() {
 		mux.HandleFunc(
 			"POST /v1/auth/telegram",
 			api.telegramAuth(config.TelegramBotToken),

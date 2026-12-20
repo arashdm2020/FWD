@@ -10,26 +10,38 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ReadSecret accepts only a private regular file and limits its size.
-func ReadSecret(path string) (string, error) {
+// ReadPrivateFile accepts only a private regular file and limits its size.
+func ReadPrivateFile(path string) ([]byte, error) {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-		return "", ErrUnsafe
+		return nil, ErrUnsafe
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return "", ErrUnsafe
+		return nil, ErrUnsafe
 	}
 	defer f.Close()
 	opened, err := f.Stat()
 	if err != nil || !os.SameFile(info, opened) || !opened.Mode().IsRegular() || opened.Mode().Perm()&0077 != 0 {
-		return "", ErrUnsafe
+		return nil, ErrUnsafe
 	}
 	b, err := io.ReadAll(io.LimitReader(f, 4097))
-	defer clear(b)
 	if err != nil || len(b) > 4096 {
-		return "", ErrUnsafe
+		clear(b)
+		return nil, ErrUnsafe
 	}
+	if len(b) == 0 {
+		return nil, ErrUnsafe
+	}
+	return b, nil
+}
+
+func ReadSecret(path string) (string, error) {
+	b, err := ReadPrivateFile(path)
+	if err != nil {
+		return "", err
+	}
+	defer clear(b)
 	s := strings.TrimSpace(string(b))
 	if s == "" {
 		return "", ErrUnsafe
