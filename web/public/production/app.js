@@ -3,6 +3,7 @@
 import { createWallet } from "./wallet.js";
 import { createVouchers } from "./vouchers.js";
 import { createAdmin } from "./admin.js";
+import { createIRR } from "./irr.js";
 
 const $ = id => document.getElementById(id);
 const telegram = window.Telegram?.WebApp;
@@ -146,6 +147,7 @@ function showProfile(profile) {
     wallet.open(profile);
     vouchers.open(profile);
     admin.open(profile);
+    irr.open(profile);
 }
 
 async function authenticate(username = "") {
@@ -295,6 +297,7 @@ $("logout").addEventListener("click", async () => {
         wallet.clear();
         vouchers.clear();
         admin.clear();
+        irr.clear();
         signedOut = true;
         authenticated = false;
 
@@ -318,6 +321,7 @@ const wallet = createWallet({request, language: () => language, onExpired: () =>
     wallet.clear();
     vouchers.clear();
         admin.clear();
+        irr.clear();
     authenticated = false;
     $("profile").hidden = true;
     status("expired");
@@ -325,10 +329,12 @@ const wallet = createWallet({request, language: () => language, onExpired: () =>
 }});
 
 const admin = createAdmin({request});
+const irr = createIRR({request});
 const vouchers = createVouchers({request, language: () => language, onExpired: () => {
     wallet.clear();
     vouchers.clear();
         admin.clear();
+        irr.clear();
     authenticated = false;
     $("profile").hidden = true;
     status("expired");

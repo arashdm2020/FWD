@@ -113,6 +113,30 @@
                     <button id="confirm" type="button">Confirm</button>
                     <button id="dismiss" class="secondary" type="button">Cancel</button>
                 </dialog>
+                <section id="irr-section" class="section" hidden>
+                    <h2>Manual IRR deposit</h2>
+                    <form id="irr-form">
+                        <label for="irr-amount">Amount in rials</label>
+                        <input id="irr-amount" inputmode="numeric" pattern="[1-9][0-9]{0,18}" required>
+                        <button type="submit">Review deposit request</button>
+                    </form>
+                    <div id="irr-order" hidden>
+                        <p id="irr-details"></p>
+                        <form id="irr-receipt-form">
+                            <label for="irr-reference">Bank reference</label>
+                            <input id="irr-reference" pattern="[A-Z0-9._-]{1,100}" required maxlength="100">
+                            <label for="irr-file">Receipt image (PNG or JPEG, up to 512 KB)</label>
+                            <input id="irr-file" type="file" accept="image/png,image/jpeg" required>
+                            <button type="submit">Submit for review</button>
+                        </form>
+                    </div>
+                    <p id="irr-status" role="status" aria-live="polite"></p>
+                    <dialog id="irr-dialog" aria-label="Review deposit request">
+                        <p id="irr-summary"></p>
+                        <button id="irr-confirm" type="button">Confirm</button>
+                        <button id="irr-cancel" class="secondary" type="button">Cancel</button>
+                    </dialog>
+                </section>
                 <section id="admin-section" class="section" hidden>
                     <h2>Operations</h2>
                     <p id="admin-health" role="status"></p>

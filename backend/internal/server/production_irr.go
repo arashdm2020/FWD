@@ -71,7 +71,7 @@ func (api API) productionIRRRoutes(mux *http.ServeMux, store *finance.Production
 			Media     string `json:"media"`
 			Body      []byte `json:"body"`
 		}
-		if !decodeFinancial(w, r, &input) {
+		if !decodeJSONLimit(w, r, &input, 710000) {
 			return
 		}
 		err = store.SubmitIRRReceipt(r.Context(), session.Value, r.PathValue("order"), input.Reference, input.Media, input.Body)
