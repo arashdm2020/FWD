@@ -30,6 +30,9 @@ func TestProductionCandidateInstall(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err = VerifyProductionCandidate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
 	var count int
 	if err = db.QueryRow(ctx, "SELECT count(*) FROM public.production_installations").Scan(&count); err != nil || count != len(productionInstallItems()) {
 		t.Fatal("manifest count mismatch", err)
@@ -53,6 +56,9 @@ func TestProductionCandidateInstall(t *testing.T) {
 	}()
 	if err = InstallProductionCandidate(ctx, db); err == nil {
 		t.Fatal("modified manifest accepted")
+	}
+	if err = VerifyProductionCandidate(ctx, db); err == nil {
+		t.Fatal("modified manifest verified")
 	}
 }
 

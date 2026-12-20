@@ -132,3 +132,21 @@ Thereafter a user-verified WebAuthn assertion grants two minutes of voucher
 disclosure access for that session. Recovery and replacement require another
 independently verified offline authorization. Devices without WebAuthn
 support cannot disclose codes. Financial mode remains disabled.
+
+## Atomic candidate installer
+
+The release image includes `fwd-production-migrate`. Supply the dedicated
+migration principal's connection string as a private regular file readable by
+the container user, referenced by `FWD_MIGRATION_DATABASE_URL_FILE`.
+Use `fwd-production-migrate --check` for a read-only checksum check.
+Use `fwd-production-migrate --install` only against a fresh, empty database
+after the backup and role review above. Installation runs the pinned schema,
+bootstrap and security contracts in one transaction. Repeating it verifies
+the existing manifest. Cluster-level role names must be available or match
+the expected restricted roles. A partial or changed manifest is rejected.
+
+The installer currently supports fresh installations and verification of the
+same manifest. It deliberately refuses upgrades to a different manifest.
+Existing databases require a separately reviewed incremental migration and
+restore test. The installer does not enable the API, provider dispatch or
+production financial startup. Never use it to overwrite an existing ledger.

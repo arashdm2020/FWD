@@ -5,11 +5,13 @@ RUN go mod download
 COPY backend ./backend
 COPY db ./db
 RUN CGO_ENABLED=0 go build -trimpath -o /fwd-api ./backend/cmd/api && \
-    CGO_ENABLED=0 go build -trimpath -o /fwd-webhook-worker ./backend/cmd/webhook-worker
+    CGO_ENABLED=0 go build -trimpath -o /fwd-webhook-worker ./backend/cmd/webhook-worker && \
+    CGO_ENABLED=0 go build -trimpath -o /fwd-production-migrate ./backend/cmd/production-migrate
 
 FROM alpine:3.23.2
 COPY --from=build /fwd-api /usr/local/bin/fwd-api
 COPY --from=build /fwd-webhook-worker /usr/local/bin/fwd-webhook-worker
+COPY --from=build /fwd-production-migrate /usr/local/bin/fwd-production-migrate
 RUN mkdir -p /var/lib/fwd/keys && chown 65532:65532 /var/lib/fwd/keys
 USER 65532:65532
 EXPOSE 8081

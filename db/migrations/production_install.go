@@ -180,3 +180,33 @@ func InstallProductionCandidate(ctx context.Context, db *pgxpool.Pool) error {
 	}
 	return tx.Commit(ctx)
 }
+
+// VerifyProductionCandidate checks the pinned manifest without modifying the
+// database. It does not certify external providers or authorize traffic.
+func VerifyProductionCandidate(ctx context.Context, db *pgxpool.Pool) error {
+	tx, err := db.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	items := productionInstallItems()
+	var count int
+	if err = tx.QueryRow(ctx, "SELECT count(*) FROM public.production_installations").Scan(&count); err != nil {
+		return fmt.Errorf("production manifest unavailable: %w", err)
+	}
+	if count != len(items) {
+		return fmt.Errorf("production installation manifest mismatch")
+	}
+	for i, item := range items {
+		raw, e := fs.ReadFile(item.source, item.path)
+		if e != nil {
+			return fmt.Errorf("%s: %w", item.name, e)
+		}
+		sum := sha256.Sum256(raw)
+		var matches bool
+		if e = tx.QueryRow(ctx, "SELECT name=$2 AND sha256=$3 FROM public.production_installations WHERE position=$1", i+1, item.name, sum[:]).Scan(&matches); e != nil || !matches {
+			return fmt.Errorf("production manifest checksum mismatch: %s", item.name)
+		}
+	}
+	return tx.Commit(ctx)
+}
