@@ -13,10 +13,32 @@ import (
 
 func (api API) financialRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/wallet", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		if api.finance.Environment == "production" {
+			cookie, err := r.Cookie(cookieName)
+			if err != nil {
+				failure(w, 401, "unauthenticated")
+				return
+			}
+			var result []finance.Balance
+			err = api.finance.ProductionRead(r.Context(), cookie.Value, "wallet", "", &result)
+			financialResponse(w, 200, result, err)
+			return
+		}
 		result, err := api.finance.Wallet(r.Context(), actor)
 		financialResponse(w, 200, result, err)
 	}))
 	mux.HandleFunc("GET /v1/recipients/resolve", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		if api.finance.Environment == "production" {
+			cookie, err := r.Cookie(cookieName)
+			if err != nil {
+				failure(w, 401, "unauthenticated")
+				return
+			}
+			var result finance.Party
+			err = api.finance.ProductionRead(r.Context(), cookie.Value, "resolve", r.URL.Query().Get("recipient"), &result)
+			financialResponse(w, 200, result, err)
+			return
+		}
 		result, err := api.finance.Resolve(r.Context(), actor, r.URL.Query().Get("recipient"))
 		financialResponse(w, 200, result, err)
 	}))
@@ -78,6 +100,17 @@ func (api API) financialRoutes(mux *http.ServeMux) {
 		financialResponse(w, 200, result, err)
 	}))
 	mux.HandleFunc("GET /v1/activity", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		if api.finance.Environment == "production" {
+			cookie, err := r.Cookie(cookieName)
+			if err != nil {
+				failure(w, 401, "unauthenticated")
+				return
+			}
+			result := []finance.Receipt{}
+			err = api.finance.ProductionRead(r.Context(), cookie.Value, "activity", r.URL.Query().Get("reference"), &result)
+			financialResponse(w, 200, result, err)
+			return
+		}
 		result, err := api.finance.Activity(r.Context(), actor, r.URL.Query().Get("reference"))
 		if result == nil {
 			result = []finance.Receipt{}
@@ -85,6 +118,17 @@ func (api API) financialRoutes(mux *http.ServeMux) {
 		financialResponse(w, 200, result, err)
 	}))
 	mux.HandleFunc("GET /v1/receipt", api.financial(func(w http.ResponseWriter, r *http.Request, actor string) {
+		if api.finance.Environment == "production" {
+			cookie, err := r.Cookie(cookieName)
+			if err != nil {
+				failure(w, 401, "unauthenticated")
+				return
+			}
+			var result finance.Receipt
+			err = api.finance.ProductionRead(r.Context(), cookie.Value, "receipt", r.URL.Query().Get("reference"), &result)
+			financialResponse(w, 200, result, err)
+			return
+		}
 		result, err := api.finance.Receipt(r.Context(), actor, r.URL.Query().Get("reference"))
 		financialResponse(w, 200, result, err)
 	}))
