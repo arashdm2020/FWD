@@ -39,6 +39,8 @@ Before an authorized operational release:
    The current identity-only mode is explicitly insufficient.
 3. Provision separate production database credentials for schema migration,
    application runtime, restricted financial executors and audited operations.
+   The voucher expiry/refund and review roles and treasury review role are
+   separate from the consumer runtime. Do not grant their membership to it.
    Executing integration tests requires none of these credentials.
 4. Supply the Telegram bot token through `FWD_TELEGRAM_BOT_TOKEN_FILE`, with
    runtime-readable private file permissions. Use the configured production
@@ -55,7 +57,7 @@ Before an authorized operational release:
    voucher bootstrap before dependent execution contracts.
    The existing security contract order is maintained in
    `scripts/production-acceptance.sh`. This script is an acceptance harness,
-   not the operational migrator. Candidate contracts must be incorporated
+   not the operational migrator. Candidate contracts (including the native-asset ledger and IRR evidence/settlement) must be incorporated
    into a verified, versioned deployment migration before release.
 7. Validate schema ownership, role membership and grants, immutable history,
    journal posting, reservation and liability conservation using the real
