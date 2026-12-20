@@ -41,6 +41,9 @@ func (s *ProductionVoucherStore) AdminDecision(ctx context.Context, token, id st
 
 func adminError(err error) error {
 	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Message == "identity_duplicate" {
+		return ErrConflict
+	}
 	if errors.As(err, &pgErr) && pgErr.Message == "admin_forbidden" {
 		return ErrRestricted
 	}

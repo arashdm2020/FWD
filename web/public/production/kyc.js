@@ -28,13 +28,15 @@ export function createKYC({request}) {
                     if (admin && !item.decision && item.evidence_ref) {
                         const reason=document.createElement("input");reason.maxLength=300;reason.placeholder="Review reason";
                         reason.setAttribute("aria-label","Review reason");card.append(reason);
+                        const digest=document.createElement("input");digest.placeholder="Verified identity fingerprint";
+                        digest.maxLength=64;digest.autocomplete="off";digest.setAttribute("aria-label","Verified identity fingerprint");card.append(digest);
                         for (const approved of [true,false]) {
                             const button=document.createElement("button");button.type="button";button.className="secondary";
                             button.textContent=approved?"Approve":"Reject";
                             button.onclick=()=>{
-                                if (!reason.value.trim()) return;
+                                if (!reason.value.trim() || (approved && !/^[0-9a-f]{64}$/.test(digest.value))) return;
                                 review("/v1/admin/identity/verification/"+item.id+"/decision",
-                                    {approved,reason:reason.value.trim()},button.textContent+" · "+item.id+" · "+reason.value.trim());
+                                    {approved,reason:reason.value.trim(),identityDigest:approved?digest.value:""},button.textContent+" · "+item.id+" · "+reason.value.trim());
                             };card.append(button);
                         }
                     }

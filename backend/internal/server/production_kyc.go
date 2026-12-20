@@ -48,6 +48,7 @@ func (api API) productionKYCRoutes(mux *http.ServeMux, store *finance.Production
 		var in struct {
 			Approved *bool  `json:"approved"`
 			Reason   string `json:"reason"`
+			Identity string `json:"identityDigest"`
 		}
 		if !decodeFinancial(w, r, &in) {
 			return
@@ -56,7 +57,7 @@ func (api API) productionKYCRoutes(mux *http.ServeMux, store *finance.Production
 			failure(w, 422, "invalid_kyc")
 			return
 		}
-		approved, err := store.KYCDecide(r.Context(), session.Value, r.PathValue("id"), *in.Approved, in.Reason)
+		approved, err := store.KYCDecide(r.Context(), session.Value, r.PathValue("id"), *in.Approved, in.Reason, in.Identity)
 		voucherResponse(w, map[string]bool{"approved": approved}, err)
 	})
 	mux.HandleFunc("POST /v1/admin/identity/verification/revoke", func(w http.ResponseWriter, r *http.Request) {
