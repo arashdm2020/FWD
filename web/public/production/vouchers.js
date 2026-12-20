@@ -1,0 +1,118 @@
+// Commands use a stable idempotency key until the outcome is known.
+export function createVouchers({ request, language, onExpired }) {
+    const $ = id => document.getElementById(id);
+    let actor = "", pending = null, busy = false, epoch = 0;
+    const labels = {
+        en: { title: "Vouchers", refresh: "Refresh vouchers", empty: "No vouchers", review: "Review action",
+            confirm: "Confirm action", retry: "Recover result", cancel: "Cancel", unknown: "Outcome unknown. Recover using the same request.",
+            failed: "Action rejected or unavailable.", done: "Action completed", loading: "Loading…", choose: "Select voucher",
+            issue: "Issue", redeem: "Redeem", freeze: "Freeze", refund: "Expiry refund", split: "Split", claim: "Claim",
+            cancelVoucher: "Cancel issuance", amount: "Amount", currency: "Currency", code: "Voucher code", weights: "Split weights (e.g. 1,1)" },
+        fa: { title: "ووچرها", refresh: "به‌روزرسانی", empty: "ووچری موجود نیست", review: "بررسی عملیات",
+            confirm: "تأیید عملیات", retry: "بازیابی نتیجه", cancel: "انصراف", unknown: "نتیجه نامشخص است. همین درخواست را بازیابی کنید.",
+            failed: "عملیات رد شد یا در دسترس نیست.", done: "عملیات انجام شد", loading: "در حال دریافت…", choose: "انتخاب ووچر",
+            issue: "صدور", redeem: "بازخرید", freeze: "انجماد", refund: "درخواست استرداد", split: "تقسیم", claim: "ادعا",
+            cancelVoucher: "لغو صدور", amount: "مبلغ", currency: "ارز", code: "کد ووچر", weights: "وزن‌ها (مثلاً 1,1)" }
+    };
+    const t = key => labels[language()][key];
+    const actions = ["issue", "redeem", "freeze", "refund", "split", "claim", "cancel"];
+    let inventory = [];
+    function render() {
+        for (const [id, key] of Object.entries({ "voucher-title": "title", "voucher-refresh": "refresh",
+            "voucher-review": "review", "voucher-dismiss": "cancel", "voucher-amount-label": "amount",
+            "voucher-currency-label": "currency", "voucher-code-label": "code", "voucher-weights-label": "weights",
+            "voucher-select-label": "choose" })) $(id).textContent = t(key);
+        const select = $("voucher-action"), selected = select.value;
+        select.replaceChildren(...actions.map(a => {
+            const option = document.createElement("option");
+            option.value = a; option.textContent = t(a === "cancel" ? "cancelVoucher" : a); return option;
+        }));
+        if (actions.includes(selected)) select.value = selected;
+        $("voucher-confirm").textContent = t(pending?.submitted ? "retry" : "confirm");
+        $("voucher-dismiss").hidden = Boolean(pending?.submitted);
+        for (const id of ["voucher-review", "voucher-confirm", "voucher-dismiss", "voucher-refresh"]) $(id).disabled = busy;
+    }
+    function clear() {
+        epoch++; actor = ""; pending = null; busy = false; inventory = [];
+        $("voucher-section").hidden = true; $("voucher-list").replaceChildren();
+        $("voucher-select").replaceChildren(); $("voucher-form").reset();
+        if ($("voucher-dialog").open) $("voucher-dialog").close();
+    }
+    async function refresh() {
+        if (!actor || busy) return;
+        const current = epoch;
+        busy = true; $("voucher-status").textContent = t("loading"); render();
+        try {
+            const response = await request("/v1/vouchers");
+            if (current !== epoch) return;
+            if (response.status === 401) return onExpired();
+            if (!response.ok || !Array.isArray(response.data)) throw new Error();
+            inventory = response.data.filter(v => typeof v.id === "string" && typeof v.amount === "string");
+            const rows = inventory.map(v => {
+                const row = document.createElement("div"); row.className = "transaction";
+                row.textContent = [v.masked, v.amount, v.currency, v.state].join(" · "); return row;
+            });
+            $("voucher-list").replaceChildren(...rows);
+            $("voucher-select").replaceChildren(...inventory.map(v => {
+                const opt = document.createElement("option"); opt.value = v.id; opt.textContent = v.masked + " · " + v.amount; return opt;
+            }));
+            $("voucher-status").textContent = inventory.length ? "" : t("empty");
+            $("voucher-section").hidden = false;
+        } catch { if (current === epoch) $("voucher-status").textContent = t("failed"); }
+        finally { if (current === epoch) { busy = false; render(); } }
+    }
+    async function open(profile) { clear(); actor = profile.id; render(); await refresh(); }
+    $("voucher-refresh").addEventListener("click", refresh);
+    $("voucher-form").addEventListener("submit", event => {
+        event.preventDefault();
+        if (!actor || busy || pending) return;
+        const action = $("voucher-action").value;
+        const input = { action };
+        if (action === "issue") {
+            input.amount = $("voucher-amount").value.trim(); input.currency = $("voucher-currency").value; input.kind = "standard";
+            if (!/^\d+(?:\.\d{1,6})?$/.test(input.amount)) return;
+        } else if (action === "claim") {
+            input.code = $("voucher-code").value.trim();
+            if (!input.code) return;
+        } else {
+            input.voucherId = $("voucher-select").value;
+            if (!inventory.some(v => v.id === input.voucherId)) return;
+            if (action === "split") {
+                const parts = $("voucher-weights").value.split(",").map(x => x.trim());
+                if (parts.length < 2 || parts.length > 10 || parts.some(x => !/^[1-9]\d{0,5}$/.test(x))) return;
+                input.weights = parts.map(Number);
+            }
+        }
+        pending = { input, key: crypto.randomUUID(), submitted: false };
+        $("voucher-summary").textContent = [t(action === "cancel" ? "cancelVoucher" : action),
+            input.amount || "", input.currency || "", input.voucherId || "",
+            input.weights?.join(" : ") || ""].filter(Boolean).join(" · ");
+        $("voucher-message").textContent = ""; render(); $("voucher-dialog").showModal();
+    });
+    function dismiss() {
+        if (busy || pending?.submitted) return;
+        pending = null; $("voucher-dialog").close(); render();
+    }
+    $("voucher-dismiss").addEventListener("click", dismiss);
+    $("voucher-dialog").addEventListener("cancel", e => { e.preventDefault(); dismiss(); });
+    $("voucher-confirm").addEventListener("click", async () => {
+        if (!pending || busy) return;
+        const current = epoch;
+        // Never persist bearer codes in browser storage.
+        pending.submitted = true; busy = true; render();
+        try {
+            const result = await request("/v1/vouchers/command", {method:"POST",
+                headers:{"Content-Type":"application/json","Idempotency-Key":pending.key}, body:JSON.stringify(pending.input)});
+            if (current !== epoch) return;
+            if (result.status === 401) return onExpired();
+            if (result.ok && result.data?.reference) {
+                pending = null; $("voucher-dialog").close(); $("voucher-form").reset();
+                $("voucher-status").textContent = t("done"); busy = false; await refresh();
+            } else if ([400,403,404,409,422,429].includes(result.status)) {
+                pending = null; $("voucher-dialog").close(); $("voucher-status").textContent = t("failed");
+            } else $("voucher-message").textContent = t("unknown");
+        } catch { if (current === epoch) $("voucher-message").textContent = t("unknown"); }
+        finally { if (current === epoch) { busy = false; render(); } }
+    });
+    return { open, clear, render };
+}

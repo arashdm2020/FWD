@@ -32,8 +32,21 @@ $$;
 RESET ROLE;
 DO $$
 BEGIN
- IF (SELECT enabled FROM public.wallets WHERE user_id='80000000-0000-4000-8000-000000000003')
+ IF NOT (SELECT admin_risk_blocked FROM public.wallets WHERE user_id='80000000-0000-4000-8000-000000000003')
  OR (SELECT count(*) FROM public.production_admin_decisions)<>1 THEN RAISE EXCEPTION 'Restriction not applied'; END IF;
+END;
+$$;
+-- Clearing the risk overlay must preserve independent wallet restrictions.
+UPDATE public.wallets SET enabled=false WHERE user_id='80000000-0000-4000-8000-000000000003';
+SET LOCAL ROLE fwd_runtime;
+SELECT public.propose_production_wallet_restriction(repeat('M',43),'80000000-0000-4000-8000-000000000005',
+ '80000000-0000-4000-8000-000000000003',false,'Clear risk overlay','test-case-2');
+SELECT public.decide_production_wallet_restriction(repeat('N',43),'80000000-0000-4000-8000-000000000005',true);
+RESET ROLE;
+DO $$
+BEGIN
+ IF (SELECT enabled OR admin_risk_blocked FROM public.wallets WHERE user_id='80000000-0000-4000-8000-000000000003')
+ THEN RAISE EXCEPTION 'Independent restriction lost'; END IF;
 END;
 $$;
 ROLLBACK;

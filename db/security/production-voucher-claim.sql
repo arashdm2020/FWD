@@ -54,7 +54,7 @@ BEGIN
         END IF;
         RETURN outcome;
     END IF;
-    PERFORM user_id FROM public.wallets WHERE (environment,brand_id,user_id)=('production','fwd',actor) AND enabled FOR SHARE;
+    PERFORM user_id FROM public.wallets WHERE (environment,brand_id,user_id)=('production','fwd',actor) AND enabled AND NOT admin_risk_blocked FOR SHARE;
     IF NOT FOUND THEN RAISE EXCEPTION 'voucher_restricted' USING ERRCODE='P0001'; END IF;
     -- A failed search must still consume the rate budget. Return a typed
     -- application error instead of aborting the transaction after increment.

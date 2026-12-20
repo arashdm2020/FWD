@@ -88,7 +88,7 @@ BEGIN
         WHERE environment='production'
           AND brand_id='fwd'
           AND user_id IN (v_actor,p_recipient)
-          AND enabled
+          AND enabled AND NOT admin_risk_blocked
     ) <> 2 THEN
         RAISE EXCEPTION 'not_found'
             USING ERRCODE='P0001';

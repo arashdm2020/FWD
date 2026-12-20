@@ -125,7 +125,7 @@ BEGIN
         IF NOT FOUND THEN RAISE EXCEPTION 'policy_unavailable' USING ERRCODE='P0001'; END IF;
         SELECT * INTO clearing FROM public.treasury_native_accounts WHERE (environment,brand_id,id,asset,network,precision_digits,purpose)=('production','fwd',policy.clearing_account,'IRR','bank',0,'fx_clearing');
         IF NOT FOUND THEN RAISE EXCEPTION 'policy_unavailable' USING ERRCODE='P0001'; END IF;
-        IF NOT EXISTS (SELECT 1 FROM public.wallets WHERE (environment,brand_id,user_id)=('production','fwd',d.buyer_id) AND enabled)
+        IF NOT EXISTS (SELECT 1 FROM public.wallets WHERE (environment,brand_id,user_id)=('production','fwd',d.buyer_id) AND enabled AND NOT admin_risk_blocked)
         THEN RAISE EXCEPTION 'treasury_restricted' USING ERRCODE='P0001'; END IF;
         PERFORM id FROM public.ledger_accounts WHERE environment='production' AND brand_id='fwd' AND currency='USD' AND service_id IS NULL
           AND ((purpose='wallet' AND owner_id=d.buyer_id) OR (purpose='fx_clearing' AND owner_id IS NULL)) ORDER BY id FOR UPDATE;

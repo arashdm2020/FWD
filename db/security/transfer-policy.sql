@@ -67,7 +67,7 @@ BEGIN
     WHERE (environment,brand_id)
         = (NEW.environment,NEW.brand_id)
       AND user_id IN (p.actor_id,p.recipient_id)
-      AND enabled;
+      AND enabled AND NOT admin_risk_blocked;
 
     IF enabled_count <> 2 THEN
         RAISE EXCEPTION 'Transfer wallet unavailable'

@@ -68,7 +68,7 @@ BEGIN
         RETURN outcome;
     END IF;
     PERFORM user_id FROM public.wallets WHERE (environment,brand_id,user_id)=('production','fwd',actor)
-        AND enabled FOR SHARE;
+        AND enabled AND NOT admin_risk_blocked FOR SHARE;
     IF NOT FOUND THEN RAISE EXCEPTION 'voucher_restricted' USING ERRCODE='P0001'; END IF;
     SELECT root_id INTO root FROM public.vouchers
         WHERE (environment,brand_id,id,owner_id)=('production','fwd',p_voucher,actor);

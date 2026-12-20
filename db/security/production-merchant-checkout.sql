@@ -24,7 +24,7 @@ BEGIN
       OR v.currency<>o.currency OR v.amount<o.amount
       OR EXISTS (SELECT 1 FROM public.voucher_offers WHERE (environment,brand_id,voucher_id)=('production','fwd',v.id)
         AND status='open' AND deadline>now_at)
-      OR NOT EXISTS (SELECT 1 FROM public.wallets WHERE (environment,brand_id,user_id)=('production','fwd',p_buyer) AND enabled)
+      OR NOT EXISTS (SELECT 1 FROM public.wallets WHERE (environment,brand_id,user_id)=('production','fwd',p_buyer) AND enabled AND NOT admin_risk_blocked)
     THEN RAISE EXCEPTION 'voucher_unavailable' USING ERRCODE='P0001'; END IF;
     IF o.expires_at<=now_at THEN RAISE EXCEPTION 'stale_preview' USING ERRCODE='P0001'; END IF;
     IF EXISTS (SELECT 1 FROM public.merchant_purchases WHERE (environment,brand_id,service_id,order_id)=('production','fwd',o.service_id,o.id))

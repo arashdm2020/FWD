@@ -102,7 +102,7 @@ BEGIN
         RAISE EXCEPTION 'policy_unavailable' USING ERRCODE='P0001';
     END IF;
     SELECT * INTO wallet FROM public.wallets
-    WHERE (environment,brand_id,user_id)=('production','fwd',actor) AND enabled FOR SHARE;
+    WHERE (environment,brand_id,user_id)=('production','fwd',actor) AND enabled AND NOT admin_risk_blocked FOR SHARE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'voucher_restricted' USING ERRCODE='P0001';
     END IF;

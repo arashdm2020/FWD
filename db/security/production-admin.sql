@@ -23,6 +23,7 @@ CREATE TRIGGER production_admin_action_immutable BEFORE UPDATE OR DELETE ON publ
  FOR EACH ROW EXECUTE FUNCTION public.immutable_financial_record();
 CREATE TRIGGER production_admin_decision_immutable BEFORE UPDATE OR DELETE ON public.production_admin_decisions
  FOR EACH ROW EXECUTE FUNCTION public.immutable_financial_record();
+GRANT UPDATE (admin_risk_blocked) ON public.wallets TO fwd_voucher_executor;
 GRANT SELECT ON public.production_admin_roles,public.production_admin_actions,public.production_admin_decisions TO fwd_voucher_executor;
 GRANT INSERT ON public.production_admin_actions,public.production_admin_decisions TO fwd_voucher_executor;
 CREATE FUNCTION public.production_admin_actor(p_token text,p_roles text[]) RETURNS uuid
@@ -75,7 +76,7 @@ BEGIN
   RETURN d.approved;
  END IF;
  IF p_approve THEN
-  UPDATE public.wallets SET enabled=NOT a.blocked WHERE (environment,brand_id,user_id)=('production','fwd',a.target_id);
+  UPDATE public.wallets SET admin_risk_blocked=a.blocked WHERE (environment,brand_id,user_id)=('production','fwd',a.target_id);
   IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0001'; END IF;
  END IF;
  INSERT INTO public.production_admin_decisions(environment,brand_id,action_id,reviewer,approved)

@@ -90,7 +90,7 @@ BEGIN
     JOIN public.financial_policies fp USING (environment,brand_id,version)
     WHERE ap.environment='production' AND ap.brand_id='fwd' FOR SHARE OF ap;
     IF NOT FOUND THEN RAISE EXCEPTION 'policy_unavailable' USING ERRCODE='P0001'; END IF;
-    SELECT enabled INTO wallet_enabled FROM public.wallets
+    SELECT enabled AND NOT admin_risk_blocked INTO wallet_enabled FROM public.wallets
         WHERE (environment,brand_id,user_id)=('production','fwd',actor) FOR SHARE;
     IF NOT FOUND OR (NOT wallet_enabled AND p_action<>'refund') THEN
         RAISE EXCEPTION 'voucher_restricted' USING ERRCODE='P0001';

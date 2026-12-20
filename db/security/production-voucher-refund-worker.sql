@@ -14,7 +14,7 @@ BEGIN
     FROM public.voucher_refunds x JOIN public.vouchers a ON (x.environment,x.brand_id,x.voucher_id)=(a.environment,a.brand_id,a.id)
     JOIN public.wallets w ON (x.environment,x.brand_id,x.beneficiary_id)=(w.environment,w.brand_id,w.user_id)
     WHERE x.environment='production' AND x.brand_id='fwd' AND x.journal_id IS NULL AND a.state='expired'
-      AND w.enabled AND NOT a.admin_blocked AND NOT a.owner_locked
+      AND w.enabled AND NOT w.admin_risk_blocked AND NOT a.admin_blocked AND NOT a.owner_locked
       AND NOT EXISTS (SELECT 1 FROM public.voucher_offers o WHERE (o.environment,o.brand_id,o.voucher_id)=(a.environment,a.brand_id,a.id)
          AND o.status='open' AND o.deadline>clock_timestamp())
     ORDER BY x.requested_at,x.voucher_id LIMIT 1;
@@ -23,7 +23,7 @@ BEGIN
     PERFORM id FROM public.users WHERE (environment,brand_id,id)=('production','fwd',candidate.beneficiary_id) FOR UPDATE SKIP LOCKED;
     IF NOT FOUND THEN RETURN NULL; END IF;
     PERFORM user_id FROM public.wallets WHERE (environment,brand_id,user_id)=('production','fwd',candidate.beneficiary_id)
-      AND enabled FOR SHARE;
+      AND enabled AND NOT admin_risk_blocked FOR SHARE;
     IF NOT FOUND THEN RETURN NULL; END IF;
     SELECT * INTO v FROM public.vouchers WHERE (environment,brand_id,id)=('production','fwd',candidate.voucher_id) FOR UPDATE;
     IF NOT FOUND OR v.state<>'expired' OR v.owner_locked OR v.admin_blocked OR v.beneficiary_id<>candidate.beneficiary_id

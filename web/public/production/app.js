@@ -1,6 +1,7 @@
 "use strict";
 
 import { createWallet } from "./wallet.js";
+import { createVouchers } from "./vouchers.js";
 
 const $ = id => document.getElementById(id);
 const telegram = window.Telegram?.WebApp;
@@ -89,6 +90,7 @@ function renderLanguage() {
 
     status(currentStatus);
     wallet.render();
+    vouchers.render();
 }
 
 function setBusy(value) {
@@ -141,6 +143,7 @@ function showProfile(profile) {
     status("authenticated");
     renderLanguage();
     wallet.open(profile);
+    vouchers.open(profile);
 }
 
 async function authenticate(username = "") {
@@ -288,6 +291,7 @@ $("logout").addEventListener("click", async () => {
         }
 
         wallet.clear();
+        vouchers.clear();
         signedOut = true;
         authenticated = false;
 
@@ -309,6 +313,16 @@ $("logout").addEventListener("click", async () => {
 
 const wallet = createWallet({request, language: () => language, onExpired: () => {
     wallet.clear();
+    vouchers.clear();
+    authenticated = false;
+    $("profile").hidden = true;
+    status("expired");
+    renderLanguage();
+}});
+
+const vouchers = createVouchers({request, language: () => language, onExpired: () => {
+    wallet.clear();
+    vouchers.clear();
     authenticated = false;
     $("profile").hidden = true;
     status("expired");

@@ -3,6 +3,8 @@
 -- This contract assumes the application schema is public.
 
 BEGIN;
+-- Independent risk overlay preserves other wallet restrictions.
+ALTER TABLE public.wallets ADD COLUMN admin_risk_blocked boolean NOT NULL DEFAULT false;
 
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM fwd_runtime;

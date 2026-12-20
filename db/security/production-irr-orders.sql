@@ -21,7 +21,7 @@ BEGIN
  IF FOUND THEN
   IF d.rial<>p_rial THEN RAISE EXCEPTION 'idempotency_conflict' USING ERRCODE='P0001'; END IF;
  ELSE
-  IF NOT EXISTS (SELECT 1 FROM public.wallets WHERE (environment,brand_id,user_id)=('production','fwd',actor) AND enabled FOR SHARE)
+  IF NOT EXISTS (SELECT 1 FROM public.wallets WHERE (environment,brand_id,user_id)=('production','fwd',actor) AND enabled AND NOT admin_risk_blocked FOR SHARE)
   THEN RAISE EXCEPTION 'treasury_restricted' USING ERRCODE='P0001'; END IF;
   SELECT * INTO p FROM public.production_irr_route_policies WHERE environment='production' AND brand_id='fwd' ORDER BY version DESC LIMIT 1;
   IF NOT FOUND OR NOT p.enabled OR now_at<p.quote_starts OR now_at+interval '15 minutes'>p.quote_until

@@ -33,13 +33,13 @@ DECLARE
 BEGIN
     SELECT jsonb_build_object('id',u.id,'username',u.username,'displayName',u.display_name) INTO recipient
       FROM public.users u JOIN public.wallets w ON (u.environment,u.brand_id,u.id)=(w.environment,w.brand_id,w.user_id)
-      WHERE (u.environment,u.brand_id,u.id)=('production','fwd',p_recipient) AND w.enabled;
+      WHERE (u.environment,u.brand_id,u.id)=('production','fwd',p_recipient) AND w.enabled AND NOT w.admin_risk_blocked;
     IF NOT FOUND OR p_recipient=v.owner_id THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0001'; END IF;
     IF p_claim IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.voucher_claims c
       WHERE (c.environment,c.brand_id,c.voucher_id,c.id,c.claimant_id)=('production','fwd',v.id,p_claim,p_recipient)
         AND c.status='pending') THEN RAISE EXCEPTION 'stale_preview' USING ERRCODE='P0001'; END IF;
     SELECT w.verified,public.fwd_tier('production','fwd',v.owner_id,p_now) INTO verified,tier
-      FROM public.wallets w WHERE (w.environment,w.brand_id,w.user_id)=('production','fwd',v.owner_id) AND w.enabled;
+      FROM public.wallets w WHERE (w.environment,w.brand_id,w.user_id)=('production','fwd',v.owner_id) AND w.enabled AND NOT w.admin_risk_blocked;
     IF NOT FOUND THEN RAISE EXCEPTION 'voucher_restricted' USING ERRCODE='P0001'; END IF;
     SELECT * INTO prices FROM public.voucher_policies WHERE environment='production' AND brand_id='fwd'
        ORDER BY version DESC LIMIT 1;

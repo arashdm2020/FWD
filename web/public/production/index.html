@@ -113,6 +113,26 @@
                     <button id="confirm" type="button">Confirm</button>
                     <button id="dismiss" class="secondary" type="button">Cancel</button>
                 </dialog>
+                <section id="voucher-section" class="section" hidden>
+                    <h2 id="voucher-title">Vouchers</h2>
+                    <div id="voucher-list"></div>
+                    <button id="voucher-refresh" class="secondary" type="button">Refresh vouchers</button>
+                    <form id="voucher-form">
+                        <label for="voucher-action">Action</label><select id="voucher-action"></select>
+                        <label id="voucher-select-label" for="voucher-select">Select voucher</label><select id="voucher-select"></select>
+                        <label id="voucher-amount-label" for="voucher-amount">Amount</label><input id="voucher-amount" inputmode="decimal">
+                        <label id="voucher-currency-label" for="voucher-currency">Currency</label><select id="voucher-currency"><option>USD</option><option>EUR</option></select>
+                        <label id="voucher-code-label" for="voucher-code">Voucher code</label><input id="voucher-code" autocomplete="off" spellcheck="false">
+                        <label id="voucher-weights-label" for="voucher-weights">Split weights</label><input id="voucher-weights" inputmode="numeric">
+                        <button id="voucher-review" type="submit">Review action</button>
+                    </form>
+                    <p id="voucher-status" role="status" aria-live="polite"></p>
+                    <dialog id="voucher-dialog" aria-labelledby="voucher-confirm">
+                        <p id="voucher-summary"></p><p id="voucher-message" role="status"></p>
+                        <button id="voucher-confirm" type="button">Confirm action</button>
+                        <button id="voucher-dismiss" class="secondary" type="button">Cancel</button>
+                    </dialog>
+                </section>
                 <button id="logout"
                         class="secondary"
                         type="button">

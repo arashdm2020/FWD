@@ -3,10 +3,10 @@ package finance
 import (
 	"context"
 	"encoding/json"
- "errors"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
- "github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func (s *ProductionVoucherStore) AdminHealth(ctx context.Context, token string) (json.RawMessage, error) {
