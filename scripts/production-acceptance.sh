@@ -39,10 +39,26 @@ done
 docker exec "$pg" pg_isready -h 127.0.0.1 -U fwd_test -d fwd_test
 
 echo '=== Go integration tests (disposable PostgreSQL) ==='
+for database in fwd_server_test fwd_migrations_test fwd_foundation_test fwd_identity_test; do
+    docker exec "$pg" createdb -U fwd_test "$database"
+done
 docker run --rm --network "$network" \
     --mount "type=bind,src=$root,dst=/src,readonly" -w /src \
     -e FWD_TEST_DATABASE_URL=postgres://fwd_test:disposable-only@db:5432/fwd_test?sslmode=disable \
-    golang:1.25.5-bookworm bash -euc 'test -z "$(gofmt -l backend db)"; go test -count=1 ./...; go vet ./...'
+    -e FWD_FOUNDATION_TEST_DATABASE_URL=postgres://fwd_test:disposable-only@db:5432/fwd_foundation_test?sslmode=disable \
+    golang:1.25.5-bookworm bash -euc '
+        test -z "$(gofmt -l backend db)"
+        for package in $(go list ./...); do
+            case "$package" in
+                */internal/server) database=fwd_server_test ;;
+                */internal/identity) database=fwd_identity_test ;;
+                */db/migrations) database=fwd_migrations_test ;;
+                *) database=fwd_test ;;
+            esac
+            FWD_TEST_DATABASE_URL="postgres://fwd_test:disposable-only@db:5432/$database?sslmode=disable" go test -count=1 "$package"
+        done
+        go vet ./...
+    '
 
 echo '=== Web tests and build ==='
 docker run --rm --network "$network" \
@@ -65,10 +81,11 @@ sql <<'SQL'
 CREATE ROLE fwd_runtime NOLOGIN NOINHERIT;
 CREATE ROLE fwd_ledger_writer NOLOGIN NOINHERIT;
 SQL
-for contract in ledger-privileges transfer-authorization transfer-policy transfer-executor execute-wallet-transfer production-preview voucher-runtime-boundary; do
+for contract in ledger-privileges transfer-authorization transfer-policy transfer-executor execute-wallet-transfer production-preview voucher-runtime-boundary production-voucher-issue; do
     sql < "db/security/$contract.sql"
 done
 sql < db/security/tests/transfer-executor.sql
+sql < db/security/tests/production-voucher-issue.sql
 
 echo '=== Disposable backup and restore ==='
 docker exec "$pg" pg_dump -U fwd_test -Fc production_acceptance > "$temp/backup.dump"
