@@ -37,7 +37,7 @@ server {
 NGINX
 cat > "$preview_root/Dockerfile" <<DOCKERFILE
 FROM $preview_build
-RUN sed -i 's|/production/|/fwd-preview/|g' /usr/share/nginx/html/production/index.html /usr/share/nginx/html/production/style.css
+RUN sed -i 's|/production/|/fwd-preview/|g' /usr/share/nginx/html/production/index.html /usr/share/nginx/html/production/style.css && chmod -R a+rX /usr/share/nginx/html/production
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 DOCKERFILE
 docker build -t "$preview_image" "$preview_root"
