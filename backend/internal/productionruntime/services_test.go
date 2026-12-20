@@ -215,10 +215,7 @@ func TestIsolatedProductionServices(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	evidence := map[string]string{}
-	for _, name := range []string{"product", "engineering", "finance", "security", "operations", "market"} {
-		evidence[name] = strings.Repeat("a", 64)
-	}
+	evidence := map[string]string{"readiness": strings.Repeat("a", 64)}
 	approval := map[string]any{"buildSha256": hex.EncodeToString(buildHash[:]), "manifestSha256": strings.TrimSpace(string(manifest)),
 		"origin": cfg.Origin, "notBefore": now.Add(-time.Minute), "expiresAt": now.Add(time.Minute), "evidence": evidence}
 	document, _ := json.Marshal(approval)
