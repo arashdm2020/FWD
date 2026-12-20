@@ -183,22 +183,22 @@ END;
 $$;
 CREATE FUNCTION public.read_production_wallet_payout_queue(p_token text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
-DECLARE actor uuid; can_begin boolean; can_decide boolean; items jsonb;
+DECLARE v_actor uuid; can_begin boolean; can_decide boolean; items jsonb;
 BEGIN
  BEGIN
-  actor:=public.production_settlement_actor(p_token,'executor');
+  v_actor:=public.production_settlement_actor(p_token,'executor');
  EXCEPTION WHEN raise_exception THEN
   IF SQLERRM<>'treasury_restricted' THEN RAISE; END IF;
-  actor:=public.production_settlement_actor(p_token,'evidence');
+  v_actor:=public.production_settlement_actor(p_token,'evidence');
  END;
- SELECT EXISTS(SELECT 1 FROM public.treasury_treasury_roles WHERE (environment,brand_id,user_id,role)=('production','fwd',actor,'executor')),
- EXISTS(SELECT 1 FROM public.treasury_treasury_roles WHERE (environment,brand_id,user_id,role)=('production','fwd',actor,'evidence'))
+ SELECT EXISTS(SELECT 1 FROM public.treasury_treasury_roles WHERE (environment,brand_id,user_id,role)=('production','fwd',v_actor,'executor')),
+ EXISTS(SELECT 1 FROM public.treasury_treasury_roles WHERE (environment,brand_id,user_id,role)=('production','fwd',v_actor,'evidence'))
  INTO can_begin,can_decide;
  SELECT coalesce(jsonb_agg(q.item ORDER BY q.at),'[]'::jsonb) INTO items FROM (
   SELECT o.quote_at at,jsonb_build_object('id',o.id,'status',o.status,'destination',o.destination,
    'source',o.source_wallet,'contract',o.payout_contract,'nativeAmount',o.payout_native::text,
    'maxNativeFee',o.network_fee_estimate::text,'canBegin',can_begin AND o.status='reserved',
-   'canDecide',can_decide AND o.executor IS NOT NULL AND o.executor<>actor) item
+   'canDecide',can_decide AND o.executor IS NOT NULL AND o.executor<>v_actor) item
   FROM public.treasury_payouts o WHERE o.environment='production' AND o.brand_id='fwd'
    AND o.status IN ('reserved','submitting','submitted','unknown') AND o.payout_native IS NOT NULL
   ORDER BY o.quote_at LIMIT 100
@@ -216,5 +216,5 @@ ALTER FUNCTION public.begin_production_wallet_payout(text,uuid) OWNER TO fwd_tre
 ALTER FUNCTION public.decide_production_wallet_payout(text,uuid,boolean,text,numeric,text,text) OWNER TO fwd_treasury_executor;
 REVOKE CREATE ON SCHEMA public FROM fwd_treasury_executor;
 GRANT EXECUTE ON FUNCTION public.read_production_wallet_payout_queue(text),public.begin_production_wallet_payout(text,uuid),
- public.decide_production_wallet_payout(text,uuid,boolean,text,numeric,text,text) TO fwd_runtime;
+ public.decide_production_wallet_payout(text,uuid,boolean,text,numeric,text,text) TO fwd_treasury_review_runtime;
 COMMIT;

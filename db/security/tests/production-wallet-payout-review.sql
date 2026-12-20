@@ -47,6 +47,17 @@ INSERT INTO public.production_payout_stepups VALUES
 SET LOCAL ROLE fwd_runtime;
 DO $$ DECLARE id uuid:=current_setting('test.payout')::uuid; a jsonb; BEGIN
  PERFORM public.progress_production_wallet_payout(repeat('P',43),id,true);
+END $$;
+DO $$ BEGIN
+ BEGIN
+  PERFORM public.begin_production_wallet_payout(repeat('E',43),current_setting('test.payout')::uuid);
+  RAISE EXCEPTION 'Runtime review access';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+RESET ROLE;
+SET LOCAL ROLE fwd_treasury_review_runtime;
+DO $$ DECLARE id uuid:=current_setting('test.payout')::uuid; a jsonb; BEGIN
+ PERFORM public.read_production_wallet_payout_queue(repeat('E',43));
  a:=public.begin_production_wallet_payout(repeat('E',43),id);
  IF a->>'newIntent'<>'true' OR public.begin_production_wallet_payout(repeat('E',43),id)->>'newIntent'<>'false' THEN RAISE EXCEPTION 'Intent mismatch'; END IF;
  BEGIN

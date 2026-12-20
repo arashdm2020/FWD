@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func (s *ProductionVoucherStore) WalletPayoutReview(ctx context.Context, token, action, id string, confirmed *bool, hash, fee, evidence string) (json.RawMessage, error) {
-	if s == nil || s.DB == nil || s.Environment != "production" || s.Brand != "fwd" {
+func (s *ProductionTreasuryReview) WalletPayoutReview(ctx context.Context, token, action, id string, confirmed *bool, hash, fee, evidence string) (json.RawMessage, error) {
+	if s == nil || s.db == nil {
 		return nil, ErrPolicy
 	}
 	if action != "queue" && !uuidPattern.MatchString(id) {
@@ -21,9 +21,9 @@ func (s *ProductionVoucherStore) WalletPayoutReview(ctx context.Context, token, 
 	var err error
 	switch action {
 	case "queue":
-		err = s.DB.QueryRow(ctx, `SELECT public.read_production_wallet_payout_queue($1::text)`, pgx.QueryExecModeExec, token).Scan(&raw)
+		err = s.db.QueryRow(ctx, `SELECT public.read_production_wallet_payout_queue($1::text)`, pgx.QueryExecModeExec, token).Scan(&raw)
 	case "begin":
-		err = s.DB.QueryRow(ctx, `SELECT public.begin_production_wallet_payout($1::text,$2::uuid)`, pgx.QueryExecModeExec, token, id).Scan(&raw)
+		err = s.db.QueryRow(ctx, `SELECT public.begin_production_wallet_payout($1::text,$2::uuid)`, pgx.QueryExecModeExec, token, id).Scan(&raw)
 	case "decide":
 		n, ok := new(big.Int).SetString(fee, 10)
 		if confirmed == nil || !ok || n.Sign() < 0 || n.BitLen() > 100 || n.String() != fee {
@@ -34,7 +34,7 @@ func (s *ProductionVoucherStore) WalletPayoutReview(ctx context.Context, token, 
 			txhash = hash
 		}
 		for range 4 {
-			err = s.DB.QueryRow(ctx, `SELECT public.decide_production_wallet_payout($1::text,$2::uuid,$3::boolean,$4::text,$5::text::numeric,$6::text,$7::text)`,
+			err = s.db.QueryRow(ctx, `SELECT public.decide_production_wallet_payout($1::text,$2::uuid,$3::boolean,$4::text,$5::text::numeric,$6::text,$7::text)`,
 				pgx.QueryExecModeExec, token, id, *confirmed, txhash, fee, evidence, reference()).Scan(&raw)
 			var e *pgconn.PgError
 			if !errors.As(err, &e) || e.Message != "reference_collision" {

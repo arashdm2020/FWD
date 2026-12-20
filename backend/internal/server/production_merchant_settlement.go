@@ -24,7 +24,7 @@ func (api API) productionMerchantSettlementRoutes(mux *http.ServeMux, store *fin
 			if action == "decide" && !decodeFinancial(w, r, &in) {
 				return
 			}
-			result, err := store.MerchantSettlementReview(r.Context(), session.Value, action, r.PathValue("service"), r.PathValue("id"), in.Confirmed, in.Evidence)
+			result, err := store.TreasuryReview.MerchantSettlementReview(r.Context(), session.Value, action, r.PathValue("service"), r.PathValue("id"), in.Confirmed, in.Evidence)
 			voucherResponse(w, result, err)
 		})
 	}

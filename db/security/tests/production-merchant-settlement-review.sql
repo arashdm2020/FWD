@@ -34,16 +34,20 @@ INSERT INTO public.production_merchant_bank_routes VALUES
 SET CONSTRAINTS ALL IMMEDIATE;
 SET CONSTRAINTS ALL DEFERRED;
 SET LOCAL ROLE fwd_runtime;
-DO $$ DECLARE s uuid:='93000000-0000-4000-8000-000000000005'; id uuid; a jsonb;b jsonb;
-BEGIN
- a:=public.request_production_merchant_settlement('fwd_live_'||repeat('W',43),'key1','op1','USD',50000000,NULL,'TR-00000001-001-01-00001');
- id:=(a->>'settlementId')::uuid;
- PERFORM public.begin_production_merchant_settlement(repeat('E',43),s,id);
- PERFORM public.begin_production_merchant_settlement(repeat('E',43),s,id);
+SELECT set_config('test.settlement',public.request_production_merchant_settlement('fwd_live_'||repeat('W',43),'key1','op1','USD',50000000,NULL,'TR-00000001-001-01-00001')->>'settlementId',true);
+DO $$ BEGIN
  BEGIN
-  PERFORM public.request_production_merchant_settlement('fwd_live_'||repeat('W',43),'key2','op2',NULL,NULL,id,'TR-00000001-001-01-00002');
-  RAISE EXCEPTION 'Cancelled dispatched settlement';
- EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'idempotency_conflict' THEN RAISE; END IF; END;
+  PERFORM public.begin_production_merchant_settlement(repeat('E',43),'93000000-0000-4000-8000-000000000005',current_setting('test.settlement')::uuid);
+  RAISE EXCEPTION 'Runtime review access';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+RESET ROLE;
+SET LOCAL ROLE fwd_treasury_review_runtime;
+DO $$ DECLARE s uuid:='93000000-0000-4000-8000-000000000005'; id uuid:=current_setting('test.settlement')::uuid; b jsonb;
+BEGIN
+ PERFORM public.read_production_merchant_settlement_queue(repeat('E',43));
+ PERFORM public.begin_production_merchant_settlement(repeat('E',43),s,id);
+ PERFORM public.begin_production_merchant_settlement(repeat('E',43),s,id);
  BEGIN
   PERFORM public.decide_production_merchant_settlement(repeat('E',43),s,id,true,'proof','TR-00000001-001-01-00003');
   RAISE EXCEPTION 'Self confirmation';

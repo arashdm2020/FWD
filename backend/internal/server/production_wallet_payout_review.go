@@ -26,7 +26,7 @@ func (api API) productionWalletPayoutReviewRoutes(mux *http.ServeMux, store *fin
 			if action == "decide" && !decodeFinancial(w, r, &in) {
 				return
 			}
-			result, err := store.WalletPayoutReview(r.Context(), session.Value, action, r.PathValue("id"), in.Confirmed, in.Hash, in.Fee, in.Evidence)
+			result, err := store.TreasuryReview.WalletPayoutReview(r.Context(), session.Value, action, r.PathValue("id"), in.Confirmed, in.Hash, in.Fee, in.Evidence)
 			voucherResponse(w, result, err)
 		})
 	}

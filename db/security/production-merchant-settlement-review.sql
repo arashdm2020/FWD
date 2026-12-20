@@ -171,21 +171,21 @@ END;
 $$;
 CREATE FUNCTION public.read_production_merchant_settlement_queue(p_token text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
-DECLARE actor uuid; can_begin boolean; can_decide boolean; items jsonb;
+DECLARE v_actor uuid; can_begin boolean; can_decide boolean; items jsonb;
 BEGIN
  BEGIN
-  actor:=public.production_settlement_actor(p_token,'executor');
+  v_actor:=public.production_settlement_actor(p_token,'executor');
  EXCEPTION WHEN raise_exception THEN
   IF SQLERRM<>'treasury_restricted' THEN RAISE; END IF;
-  actor:=public.production_settlement_actor(p_token,'evidence');
+  v_actor:=public.production_settlement_actor(p_token,'evidence');
  END;
- SELECT EXISTS(SELECT 1 FROM public.treasury_treasury_roles WHERE (environment,brand_id,user_id,role)=('production','fwd',actor,'executor')),
- EXISTS(SELECT 1 FROM public.treasury_treasury_roles WHERE (environment,brand_id,user_id,role)=('production','fwd',actor,'evidence'))
+ SELECT EXISTS(SELECT 1 FROM public.treasury_treasury_roles WHERE (environment,brand_id,user_id,role)=('production','fwd',v_actor,'executor')),
+ EXISTS(SELECT 1 FROM public.treasury_treasury_roles WHERE (environment,brand_id,user_id,role)=('production','fwd',v_actor,'evidence'))
  INTO can_begin,can_decide;
  SELECT coalesce(jsonb_agg(q.item ORDER BY q.created_at),'[]'::jsonb) INTO items FROM (
   SELECT s.created_at,jsonb_build_object('id',s.id,'serviceId',s.service_id,'currency',s.currency,
    'grossUnits',s.gross::text,'netUnits',(s.gross-s.fee)::text,'intent',i.actor IS NOT NULL,
-   'canDecide',can_decide AND i.actor IS NOT NULL AND i.actor<>actor) item
+   'canDecide',can_decide AND i.actor IS NOT NULL AND i.actor<>v_actor) item
   FROM public.merchant_settlements s LEFT JOIN public.production_merchant_settlement_intents i
    ON (s.environment,s.brand_id,s.service_id,s.id)=(i.environment,i.brand_id,i.service_id,i.settlement_id)
   WHERE s.environment='production' AND s.brand_id='fwd' AND s.status='held'
@@ -204,5 +204,5 @@ ALTER FUNCTION public.begin_production_merchant_settlement(text,uuid,uuid) OWNER
 ALTER FUNCTION public.decide_production_merchant_settlement(text,uuid,uuid,boolean,text,text) OWNER TO fwd_merchant_executor;
 REVOKE CREATE ON SCHEMA public FROM fwd_merchant_executor;
 GRANT EXECUTE ON FUNCTION public.read_production_merchant_settlement_queue(text),public.begin_production_merchant_settlement(text,uuid,uuid),
- public.decide_production_merchant_settlement(text,uuid,uuid,boolean,text,text) TO fwd_runtime;
+ public.decide_production_merchant_settlement(text,uuid,uuid,boolean,text,text) TO fwd_treasury_review_runtime;
 COMMIT;
