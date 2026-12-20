@@ -252,3 +252,15 @@ Only authorized reviewers should access evidence references. Retain the identity
 binding under the applicable retention policy and coordinate key rotation with
 the evidence system to preserve duplicate detection. Keep approvals disabled
 until this evidence workflow and retention policy have been validated.
+
+For an evidence authority without an existing fingerprint service, the offline
+`backend/cmd/identity-fingerprint` utility derives the same brand-scoped
+HMAC-SHA256 fingerprint from an exact canonical identifier. Run it on the
+trusted evidence host with `-key-file`, `-subject-file` and `-output-file`.
+The key is exactly 32 random bytes. The subject file contains 1–256 exact
+canonical bytes, with no implicit whitespace normalization. Both inputs must
+be private regular files. The output is a new mode-0600 file containing the
+lowercase fingerprint. Keep the key and canonical identifiers off the API
+host. Use a single authoritative canonical person namespace across document
+types. Changing the key or namespace requires a reviewed migration of all
+existing bindings. Remove temporary files according to the retention policy.
