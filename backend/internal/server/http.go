@@ -70,11 +70,13 @@ func buildHandlerWithServices(config Config, db *pgxpool.Pool, vouchers finance.
 		write(w, 200, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		ready := migrations.ReadyForEnvironment(r.Context(), db, config.Environment)
+		var ready bool
 		if candidateReady && config.Environment == "production" {
 			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 			ready = migrations.VerifyProductionCandidate(ctx, db) == nil
 			cancel()
+		} else {
+			ready = migrations.ReadyForEnvironment(r.Context(), db, config.Environment)
 		}
 		if !ready {
 			failure(w, 503, "not_ready")

@@ -41,7 +41,9 @@ func ReadSecret(path string) (string, error) {
 func OpenFile(ctx context.Context, path, role string) (*pgxpool.Pool, error) {
 	// Role names are constants selected by the application.
 	switch role {
-	case "fwd_runtime", "fwd_identity_runtime", "fwd_passkey_service":
+	case "fwd_runtime", "fwd_identity_runtime", "fwd_passkey_service",
+		"fwd_merchant_delivery_worker", "fwd_telegram_delivery_worker",
+		"fwd_voucher_expiry_worker", "fwd_payout_expiry_runtime":
 	default:
 		return nil, ErrUnsafe
 	}

@@ -104,6 +104,7 @@ by shell history or logs. Mini App authentication still validates initData.
 The merchant delivery worker is disabled by default. Its image entrypoint
 can be overridden with `fwd-webhook-worker` after provisioning a dedicated
 database login authorized to assume `fwd_merchant_delivery_worker`.
+Mount its private connection string as `FWD_WEBHOOK_DATABASE_URL_FILE`.
 Set `FWD_WEBHOOK_WORKER_ENABLED=true` and mount the operator-controlled
 `FWD_WEBHOOK_DESTINATIONS_FILE` JSON array. Each entry contains serviceId,
 destination (the registered endpoint identifier), keyVersion, url and
@@ -150,3 +151,29 @@ same manifest. It deliberately refuses upgrades to a different manifest.
 Existing databases require a separately reviewed incremental migration and
 restore test. The installer does not enable the API, provider dispatch or
 production financial startup. Never use it to overwrite an existing ledger.
+
+## Restricted service preflight
+
+The image includes `fwd-production-preflight`, which verifies the manifest,
+restricted login boundaries, service assembly and in-process health checks.
+It starts no listener. Set `FWD_ENV=production`, `FWD_PRODUCTION_MODE=identity-only`,
+`FWD_FIXTURE_AUTH=false`, and `FWD_ORIGIN=https://fwd.foxwd.tech`.
+Mount private regular files (mode 0600, readable by UID 65532) for
+`FWD_CONSUMER_DATABASE_URL_FILE`, `FWD_IDENTITY_DATABASE_URL_FILE`,
+`FWD_PASSKEY_DATABASE_URL_FILE`, `FWD_MERCHANT_MANAGEMENT_DATABASE_URL_FILE`,
+`FWD_TREASURY_REVIEW_DATABASE_URL_FILE`, and
+`FWD_VOUCHER_REVIEW_DATABASE_URL_FILE`. Each must use a distinct dedicated
+NOINHERIT login with only its corresponding restricted role. All must target
+the same database. Provide the Telegram bot token and webhook secret via
+their respective private files. Mount voucher keys under
+`FWD_VOUCHER_KEY_DIRECTORY` as `voucher-vN.key` and configure
+`FWD_VOUCHER_KEY_VERSIONS` and `FWD_VOUCHER_KEY_ACTIVE`.
+
+The preflight is not a public release switch. The API entrypoint still runs
+identity-only mode. External settlement routes require independently
+provisioned policies, liquidity and verified provider evidence. Keep
+dispatchers disabled until the operational release is authorized. Use
+`fwd-voucher-worker` and `fwd-payout-expiry-worker` with dedicated private
+credentials in `FWD_VOUCHER_WORKER_DATABASE_URL_FILE` and
+`FWD_PAYOUT_EXPIRY_DATABASE_URL_FILE` respectively. The Telegram worker uses
+`FWD_TELEGRAM_DELIVERY_DATABASE_URL_FILE` and must be explicitly enabled.

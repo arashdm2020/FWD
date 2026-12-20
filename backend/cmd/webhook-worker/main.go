@@ -10,8 +10,6 @@ import (
 
 	"github.com/arashdm2020/FWD/backend/internal/dbrole"
 	"github.com/arashdm2020/FWD/backend/internal/finance"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func main() {
@@ -26,21 +24,9 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	cfg, err := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
-	if err != nil || os.Getenv("DATABASE_URL") == "" {
-		log.Print("worker database configuration unavailable")
-		os.Exit(1)
-	}
-	cfg.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
-		if _, err := c.Exec(ctx, "SET ROLE fwd_merchant_delivery_worker"); err != nil {
-			return err
-		}
-		return dbrole.Validate(ctx, c, "fwd_merchant_delivery_worker")
-	}
-	cfg.MaxConns = 2
-	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	db, err := dbrole.OpenFile(ctx, os.Getenv("FWD_WEBHOOK_DATABASE_URL_FILE"), "fwd_merchant_delivery_worker")
 	if err != nil {
-		log.Print("worker database unavailable")
+		log.Print("worker database configuration unavailable")
 		os.Exit(1)
 	}
 	defer db.Close()
