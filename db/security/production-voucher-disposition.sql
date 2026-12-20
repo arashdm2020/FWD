@@ -2,7 +2,7 @@
 -- Requires production-voucher-issue.sql and its restricted principal.
 BEGIN;
 GRANT SELECT ON public.voucher_offers, public.merchant_issued_vouchers TO fwd_voucher_executor;
-GRANT UPDATE (state,version) ON public.vouchers TO fwd_voucher_executor;
+GRANT UPDATE (state,version,owner_locked) ON public.vouchers TO fwd_voucher_executor;
 GRANT SELECT,INSERT ON public.voucher_refunds TO fwd_voucher_executor;
 GRANT UPDATE (journal_id) ON public.voucher_refunds TO fwd_voucher_executor;
 
@@ -37,7 +37,7 @@ BEGIN
         RAISE EXCEPTION 'unauthenticated' USING ERRCODE='28000';
     END IF;
     IF p_key IS NULL OR p_key !~ '^[A-Za-z0-9._-]{1,100}$'
-        OR p_action IS NULL OR p_action NOT IN ('redeem','cancel','refund')
+        OR p_action IS NULL OR p_action NOT IN ('redeem','cancel','refund','freeze')
         OR p_voucher IS NULL OR p_reference IS NULL
         OR p_reference !~ '^TR-[0-9A-HJKMNP-TV-Z]{8}-[0-9A-HJKMNP-TV-Z]{3}-[0-9A-HJKMNP-TV-Z]{2}-[0-9A-HJKMNP-TV-Z]{5}$'
     THEN RAISE EXCEPTION 'invalid_voucher' USING ERRCODE='22023'; END IF;
@@ -59,6 +59,30 @@ BEGIN
         IF previous_fingerprint IS DISTINCT FROM fingerprint THEN
             RAISE EXCEPTION 'idempotency_conflict' USING ERRCODE='P0001';
         END IF;
+        RETURN outcome;
+    END IF;
+
+    -- Protective owner freeze never requires an active fee policy or
+    -- unlocked wallet. Unfreeze requires a separately verified strong factor.
+    IF p_action='freeze' THEN
+        SELECT * INTO voucher FROM public.vouchers
+            WHERE (environment,brand_id,id,owner_id)=('production','fwd',p_voucher,actor) FOR UPDATE;
+        IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0001'; END IF;
+        IF voucher.state<>'active' OR voucher.expires_at<=clock_timestamp() THEN
+            RAISE EXCEPTION 'voucher_disposed' USING ERRCODE='P0001';
+        END IF;
+        IF NOT voucher.owner_locked THEN
+            UPDATE public.vouchers SET owner_locked=true,version=version+1
+                WHERE (environment,brand_id,id)=('production','fwd',p_voucher);
+        END IF;
+        INSERT INTO public.public_financial_references VALUES ('production','fwd',p_reference,'voucher_event')
+            ON CONFLICT DO NOTHING;
+        IF NOT FOUND THEN RAISE EXCEPTION 'reference_collision' USING ERRCODE='23505'; END IF;
+        outcome := jsonb_build_object('reference',p_reference,'voucherId',p_voucher,'status','frozen');
+        INSERT INTO public.voucher_events VALUES ('production','fwd',p_reference,p_voucher,actor,NULL,'freeze',NULL,now_at,outcome);
+        INSERT INTO public.voucher_results VALUES ('production','fwd',actor,'freeze',p_key,fingerprint,outcome);
+        SET CONSTRAINTS public.voucher_liability_on_voucher IMMEDIATE;
+        SET CONSTRAINTS public.voucher_liability_on_voucher DEFERRED;
         RETURN outcome;
     END IF;
 

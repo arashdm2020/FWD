@@ -258,4 +258,69 @@ BEGIN
     THEN RAISE EXCEPTION 'Expiry classification lost liability'; END IF;
 END;
 $$;
+-- Preview-bound full transfers and optional acceptance.
+SET CONSTRAINTS ALL DEFERRED;
+SET LOCAL ROLE fwd_runtime;
+DO $$
+DECLARE
+    sender text:=repeat('C',43); receiver text:=repeat('D',43);
+    issued jsonb; q jsonb; result jsonb; offer jsonb; replay jsonb;
+    material jsonb; envelope bytea:=decode(repeat('ef',112),'hex');
+BEGIN
+    issued:=public.issue_wallet_voucher(sender,'send-issue','USD',10000000,'standard',30,1,
+      sha256(convert_to('send-issue','UTF8')),envelope,'FWD-••••-4321','TR-00000015-001-01-00001');
+    q:=public.preview_wallet_voucher_transfer(sender,(issued->>'voucherId')::uuid,'foreignissue',NULL,'code');
+    IF q->>'fee'<>'0.100000' OR q->>'net'<>'9.900000' THEN RAISE EXCEPTION 'Ordinary transfer quote mismatch'; END IF;
+    material:=jsonb_build_object('standard',jsonb_build_object('version',1,'digest',encode(sha256(convert_to('send-child','UTF8')),'base64'),
+      'envelope',encode(envelope,'base64'),'masked','FWD-••••-4321'));
+    BEGIN
+        PERFORM public.execute_wallet_voucher_transfer(receiver,'foreign-send','send',(q->>'id')::uuid,material,'TR-00000015-001-01-00002');
+        RAISE EXCEPTION 'Foreign preview accepted';
+    EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'not_found' THEN RAISE; END IF; END;
+    result:=public.execute_wallet_voucher_transfer(sender,'send-test','send',(q->>'id')::uuid,material,'TR-00000015-001-01-00003');
+    replay:=public.execute_wallet_voucher_transfer(sender,'send-test','send',(q->>'id')::uuid,material,'TR-00000015-001-01-00004');
+    IF result IS DISTINCT FROM replay OR result->>'status'<>'transferred' OR result->>'net'<>'9.900000' THEN
+        RAISE EXCEPTION 'Transfer or retry mismatch';
+    END IF;
+    issued:=public.issue_wallet_voucher(sender,'offer-issue','USD',20000000,'standard',30,1,
+      sha256(convert_to('offer-issue','UTF8')),envelope,'FWD-••••-4321','TR-00000015-001-01-00005');
+    q:=public.preview_wallet_voucher_transfer(sender,(issued->>'voucherId')::uuid,'foreignissue',NULL,'wallet');
+    IF q->>'fee'<>'0.200000' OR q->>'net'<>'20.000000' THEN RAISE EXCEPTION 'Wallet fee quote mismatch'; END IF;
+    offer:=public.execute_wallet_voucher_transfer(sender,'offer-test','offer',(q->>'id')::uuid,'{}','TR-00000015-001-01-00006');
+    IF offer->>'status'<>'offered' THEN RAISE EXCEPTION 'Offer not created'; END IF;
+    BEGIN
+        PERFORM public.dispose_wallet_voucher(sender,'offered-redeem','redeem',(issued->>'voucherId')::uuid,'TR-00000015-001-01-00007');
+        RAISE EXCEPTION 'Offered voucher redeemed';
+    EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'voucher_restricted' THEN RAISE; END IF; END;
+    material:=jsonb_build_object('standard',jsonb_build_object('version',1,'digest',encode(sha256(convert_to('offer-child','UTF8')),'base64'),
+      'envelope',encode(envelope,'base64'),'masked','FWD-••••-4321'));
+    BEGIN
+        PERFORM public.execute_wallet_voucher_transfer(sender,'wrong-accept','accept',(offer->>'relatedId')::uuid,material,'TR-00000015-001-01-00008');
+        RAISE EXCEPTION 'Sender accepted own offer';
+    EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'not_found' THEN RAISE; END IF; END;
+    result:=public.execute_wallet_voucher_transfer(receiver,'accept-test','accept',(offer->>'relatedId')::uuid,material,'TR-00000015-001-01-00009');
+    IF result->>'status'<>'transferred' OR result->>'net'<>'20.000000' THEN RAISE EXCEPTION 'Offer settlement mismatch'; END IF;
+    issued:=public.issue_wallet_voucher(sender,'freeze-issue','USD',10000000,'standard',30,1,
+      sha256(convert_to('freeze-issue','UTF8')),envelope,'FWD-••••-4321','TR-00000015-001-01-00010');
+    q:=public.preview_wallet_voucher_transfer(sender,(issued->>'voucherId')::uuid,'foreignissue',NULL,'code');
+    result:=public.dispose_wallet_voucher(sender,'freeze-test','freeze',(issued->>'voucherId')::uuid,'TR-00000015-001-01-00011');
+    IF result->>'status'<>'frozen' THEN RAISE EXCEPTION 'Owner freeze failed'; END IF;
+    BEGIN
+        PERFORM public.execute_wallet_voucher_transfer(sender,'frozen-send','send',(q->>'id')::uuid,material,'TR-00000015-001-01-00012');
+        RAISE EXCEPTION 'Frozen voucher transferred';
+    EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'voucher_restricted' THEN RAISE; END IF; END;
+END;
+$$;
+RESET ROLE;
+SET CONSTRAINTS ALL IMMEDIATE;
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM public.vouchers WHERE owner_id='20000000-0000-4000-8000-000000000012' AND state='active')<>2
+       OR (SELECT balance FROM public.ledger_accounts WHERE purpose='voucher' AND currency='USD')<>49900000
+       OR (SELECT balance FROM public.ledger_accounts WHERE purpose='fee' AND currency='USD')<>300000
+       OR (SELECT balance FROM public.ledger_accounts WHERE purpose='wallet' AND currency='USD')<>49800000
+       OR (SELECT sum(balance) FROM public.ledger_accounts WHERE currency='USD')<>100000000
+    THEN RAISE EXCEPTION 'Transfer conservation failure'; END IF;
+END;
+$$;
 ROLLBACK;

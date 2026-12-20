@@ -15,7 +15,7 @@ func (s *ProductionVoucherStore) Dispose(ctx context.Context, token, key string,
 	var result VoucherResult
 	if s == nil || s.Environment != "production" || s.Brand != "fwd" || s.DB == nil ||
 		!keyPattern.MatchString(key) || !uuidPattern.MatchString(input.VoucherID) ||
-		(input.Action != "redeem" && input.Action != "cancel" && input.Action != "refund") || input.RelatedID != "" ||
+		(input.Action != "redeem" && input.Action != "cancel" && input.Action != "refund" && input.Action != "freeze") || input.RelatedID != "" ||
 		input.Code != "" || input.Amount != "" || input.Currency != "" || input.Kind != "" ||
 		input.Days != 0 || len(input.Weights) != 0 {
 		return result, ErrInvalid
@@ -25,6 +25,8 @@ func (s *ProductionVoucherStore) Dispose(ctx context.Context, token, key string,
 		expected = "cancelled"
 	} else if input.Action == "refund" {
 		expected = "refunded"
+	} else if input.Action == "freeze" {
+		expected = "frozen"
 	}
 	for range 4 {
 		var raw []byte
