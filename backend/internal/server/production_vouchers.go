@@ -1,0 +1,37 @@
+package server
+
+import (
+	"net/http"
+
+	"github.com/arashdm2020/FWD/backend/internal/finance"
+)
+
+// Only the gated production router calls this registration function. All
+// mutations and inventory reads independently authenticate at the SQL boundary.
+func (api API) productionVoucherRoutes(mux *http.ServeMux, store *finance.ProductionVoucherStore) {
+	mux.HandleFunc("GET /v1/vouchers", func(w http.ResponseWriter, r *http.Request) {
+		session, err := r.Cookie(cookieName)
+		if err != nil {
+			failure(w, 401, "unauthenticated")
+			return
+		}
+		result, err := store.List(r.Context(), session.Value)
+		if result == nil {
+			result = []finance.Voucher{}
+		}
+		voucherResponse(w, result, err)
+	})
+	mux.HandleFunc("POST /v1/vouchers/command", func(w http.ResponseWriter, r *http.Request) {
+		session, err := r.Cookie(cookieName)
+		if err != nil {
+			failure(w, 401, "unauthenticated")
+			return
+		}
+		var input finance.VoucherCommand
+		if !decodeFinancial(w, r, &input) {
+			return
+		}
+		result, err := store.Command(r.Context(), session.Value, r.Header.Get("Idempotency-Key"), input)
+		voucherResponse(w, result, err)
+	})
+}

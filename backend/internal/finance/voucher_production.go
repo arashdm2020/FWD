@@ -2,6 +2,7 @@ package finance
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -38,10 +39,32 @@ func NewProductionVoucherStore(
 	}, nil
 }
 
-// Production execution remains disabled until the restricted
-// database execution contract has been installed and verified.
-func (s *ProductionVoucherStore) begin(
-	ctx context.Context,
-) (pgx.Tx, error) {
-	return nil, ErrPolicy
+// Command dispatches only implemented production operations. The sandbox
+// VoucherStore transaction entry point is deliberately not used.
+func (s *ProductionVoucherStore) Command(ctx context.Context, token, key string, input VoucherCommand) (VoucherResult, error) {
+	switch input.Action {
+	case "issue":
+		return s.Issue(ctx, token, key, input)
+	case "redeem", "cancel":
+		return s.Dispose(ctx, token, key, input)
+	default:
+		return VoucherResult{}, ErrPolicy
+	}
+}
+
+func (s *ProductionVoucherStore) List(ctx context.Context, token string) ([]Voucher, error) {
+	if s == nil || s.Environment != "production" || s.Brand != "fwd" || s.DB == nil {
+		return nil, ErrPolicy
+	}
+	var raw []byte
+	err := s.DB.QueryRow(ctx, `SELECT public.list_owner_vouchers($1::text)`,
+		pgx.QueryExecModeExec, token).Scan(&raw)
+	if err != nil {
+		return nil, productionTransferError(err)
+	}
+	var vouchers []Voucher
+	if err := json.Unmarshal(raw, &vouchers); err != nil {
+		return nil, err
+	}
+	return vouchers, nil
 }
