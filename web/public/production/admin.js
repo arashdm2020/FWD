@@ -6,7 +6,10 @@ export function createAdmin({request}) {
         epoch++; pending=null; busy=false;
         $("admin-section").hidden=true; $("admin-actions").replaceChildren();
         $("admin-form").reset(); $("admin-vip").hidden=true;
-        $("admin-vip-form").reset(); $("admin-vip-actions").replaceChildren();
+        $("admin-vip-form").reset();
+        $("admin-merchant").hidden=true; $("admin-merchant-policy").hidden=true;
+        $("merchant-application-form").reset(); $("merchant-policy-form").reset();
+        $("merchant-applications").replaceChildren(); $("merchant-policies").replaceChildren(); $("admin-vip-actions").replaceChildren();
         if ($("admin-dialog").open) $("admin-dialog").close();
     }
     async function refresh() {
@@ -19,6 +22,7 @@ export function createAdmin({request}) {
             $("admin-health").textContent="Pending restrictions · "+health.data.pendingRestrictions+
                 " | Ledger discrepancies · "+health.data.ledgerDiscrepancies;
             await refreshVIP(current);
+            await refreshMerchant(current,health.data.canManageRisk);
             if (current!==epoch) return;
             const response=await request("/v1/admin/restrictions");
             if (current!==epoch) return;
@@ -66,6 +70,55 @@ export function createAdmin({request}) {
             }));
         } catch { if (current===epoch) $("admin-status").textContent="VIP operations unavailable."; }
     }
+    async function refreshMerchant(current,canReview) {
+        try {
+            const [applications,policy]=await Promise.all([
+                request("/v1/admin/merchant-applications"),request("/v1/admin/merchant-policy")]);
+            if (current!==epoch) return;
+            function cards(target,items,path,canDecide) {
+                $(target).replaceChildren(...items.map(item=>{
+                    const card=document.createElement("div");card.className="transaction";
+                    const label=document.createElement("p");
+                    label.textContent=[item.id,item.name,item.manager,item.daily_orders,item.daily_small_change,
+                        item.reason,item.approved==null?"Pending":item.approved?"Approved":"Rejected"].filter(v=>v!=null).join(" · ");
+                    card.append(label);
+                    if (item.approved==null && canDecide) for (const approved of [true,false]) {
+                        const button=document.createElement("button");button.type="button";button.className="secondary";
+                        button.textContent=approved?"Approve":"Reject";
+                        button.onclick=()=>review(path+"/"+item.id+"/decision",{approved},button.textContent+" · "+item.id);
+                        card.append(button);
+                    }
+                    return card;
+                }));
+            }
+            if (applications.ok && Array.isArray(applications.data)) {
+                $("admin-merchant").hidden=false;
+                // The policy endpoint permits finance officers to propose.
+                $("merchant-application-form").hidden=!(policy.ok && policy.data.canManage);
+                cards("merchant-applications",applications.data,"/v1/admin/merchant-applications",canReview);
+            }
+            if (policy.ok && policy.data) {
+                $("admin-merchant-policy").hidden=false;
+                $("merchant-policy-form").hidden=!policy.data.canManage;
+                cards("merchant-policies",policy.data.proposals||[],"/v1/admin/merchant-policy",policy.data.canManage);
+            }
+        } catch { if (current===epoch) $("admin-status").textContent="Merchant operations unavailable."; }
+    }
+    $("merchant-application-form").onsubmit=e=>{
+        e.preventDefault();
+        const manager=$("merchant-manager").value.trim(),name=$("merchant-name").value.trim(),reason=$("merchant-reason").value.trim();
+        if (!uuid.test(manager) || !name || !reason) return;
+        review("/v1/admin/merchant-applications",{id:crypto.randomUUID(),manager,name,reason},[manager,name,reason].join(" · "));
+    };
+    $("merchant-policy-form").onsubmit=e=>{
+        e.preventDefault();
+        const dailyOrders=Number($("merchant-orders").value),dailySmallChange=Number($("merchant-small").value),
+            reason=$("merchant-policy-reason").value.trim();
+        if (!Number.isSafeInteger(dailyOrders) || !Number.isSafeInteger(dailySmallChange) ||
+            dailyOrders<1 || dailyOrders>100000 || dailySmallChange<1 || dailySmallChange>dailyOrders || !reason) return;
+        review("/v1/admin/merchant-policy",{id:crypto.randomUUID(),dailyOrders,dailySmallChange,reason},
+            [dailyOrders,dailySmallChange,reason].join(" · "));
+    };
     $("vip-action").onchange=()=>{
         const revoke=$("vip-action").value==="revoke";
         $("vip-grant").hidden=!revoke;$("vip-grant-label").hidden=!revoke;

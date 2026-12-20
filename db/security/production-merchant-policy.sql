@@ -68,9 +68,10 @@ END;
 $$;
 CREATE FUNCTION public.read_production_merchant_policy(p_token text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+DECLARE actor uuid;
 BEGIN
- PERFORM public.production_admin_actor(p_token,ARRAY['finance','auditor']);
- RETURN jsonb_build_object('versions',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY version DESC),'[]'::jsonb)
+ actor:=public.production_admin_actor(p_token,ARRAY['finance','auditor']);
+ RETURN jsonb_build_object('canManage',EXISTS(SELECT 1 FROM public.production_admin_roles WHERE (environment,brand_id,user_id,role)=('production','fwd',actor,'finance') AND enabled),'versions',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY version DESC),'[]'::jsonb)
  FROM public.merchant_policy p WHERE environment='production' AND brand_id='fwd'),
  'proposals',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.created_at DESC,x.id),'[]'::jsonb) FROM
  (SELECT p.id,p.proposer,p.daily_orders,p.daily_small_change,p.reason,p.created_at,d.reviewer,d.approved,d.version

@@ -171,6 +171,27 @@
                         <div id="admin-vip-actions"></div>
                     </section>
 
+                    <section class="section" id="admin-merchant" hidden>
+                        <h3>Merchant onboarding</h3>
+                        <form id="merchant-application-form" hidden>
+                            <label for="merchant-manager">Verified manager user ID</label><input id="merchant-manager" maxlength="36" required>
+                            <label for="merchant-name">Merchant name</label><input id="merchant-name" maxlength="100" required>
+                            <label for="merchant-reason">Review reason</label><input id="merchant-reason" maxlength="300" required>
+                            <button type="submit">Review application</button>
+                        </form>
+                        <div id="merchant-applications"></div>
+                    </section>
+                    <section class="section" id="admin-merchant-policy" hidden>
+                        <h3>Merchant policy</h3>
+                        <p>Redemption 1.5% · Treasury exit 3.7%</p>
+                        <form id="merchant-policy-form" hidden>
+                            <label for="merchant-orders">Daily purchase limit</label><input id="merchant-orders" type="number" min="1" max="100000" required>
+                            <label for="merchant-small">Daily small-change limit</label><input id="merchant-small" type="number" min="1" max="100000" required>
+                            <label for="merchant-policy-reason">Reason</label><input id="merchant-policy-reason" maxlength="300" required>
+                            <button type="submit">Review policy</button>
+                        </form>
+                        <div id="merchant-policies"></div>
+                    </section>
                     <p id="admin-status" role="status" aria-live="polite"></p>
                     <dialog id="admin-dialog" aria-label="Review administrative action">
                         <p id="admin-summary"></p>
