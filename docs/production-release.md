@@ -211,3 +211,19 @@ The release entrypoint does not start delivery or expiry workers. Deploy
 each required worker separately using its dedicated role, monitor its
 health and verify its recovery behavior before opening traffic. Disable
 public traffic and stop financial workers on revocation or incident.
+
+## Treasury intake risk snapshots
+
+New IRR and crypto orders require a current, independently approved valuation
+in `production_treasury_risk_snapshots`. Provision snapshots through the
+offline migration/operations principal, never through the runtime role.
+Amounts are integer USD micro-units. The approved valuation must include
+existing obligations and outstanding commitments as of `as_of`, using
+documented asset valuations, haircuts and stress assumptions. Set a bounded
+`intake_budget_usd` and validity period. The executor reserves every new
+order against the smaller of this budget and stressed coverage headroom.
+Expired orders remain counted until a new approved valuation accounts for
+them. A zero budget stops new intake. Existing orders can still be reviewed.
+Snapshot versions and reservations are immutable. Reconcile outstanding
+commitments and native holdings independently before publishing a new version.
+The treasury panel exposes the current budget and reservation totals.

@@ -196,10 +196,10 @@ func TestIsolatedProductionServices(t *testing.T) {
 	// Start the actual release executable with an ephemeral, test-only approval.
 	// No production endpoint, credential or external provider is contacted.
 	binary := filepath.Join(dir, "production-api")
-	build := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-o", binary, "./backend/cmd/production-api")
+	build := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-buildvcs=false", "-o", binary, "./backend/cmd/production-api")
 	build.Dir = "../../.."
-	if err = build.Run(); err != nil {
-		t.Fatal("release binary build failed", err)
+	if output, buildErr := build.CombinedOutput(); buildErr != nil {
+		t.Fatalf("release binary build failed: %v: %s", buildErr, output)
 	}
 	manifest, err := exec.Command(binary, "--manifest-digest").Output()
 	if err != nil {

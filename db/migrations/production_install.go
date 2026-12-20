@@ -27,7 +27,7 @@ var productionContracts = []string{
 	"production-irr-orders", "production-merchant-orders", "production-merchant-checkout",
 	"production-merchant-reads", "production-merchant-delivery", "production-merchant-refunds",
 	"production-treasury-reconciliation", "production-treasury-policy", "production-treasury-overview",
-	"production-wallet-reads", "production-admin", "production-support", "production-notifications", "production-telegram-delivery", "production-identity-runtime", "production-runtime-readiness", "production-vip-admin", "production-merchant-onboarding", "production-merchant-credentials", "production-merchant-policy", "production-crypto-orders", "production-crypto-review", "production-kyc", "production-wallet-payouts", "production-merchant-settlements", "production-merchant-settlement-review", "production-wallet-payout-review",
+	"production-wallet-reads", "production-admin", "production-support", "production-notifications", "production-telegram-delivery", "production-identity-runtime", "production-runtime-readiness", "production-vip-admin", "production-merchant-onboarding", "production-merchant-credentials", "production-merchant-policy", "production-crypto-orders", "production-crypto-review", "production-kyc", "production-wallet-payouts", "production-merchant-settlements", "production-merchant-settlement-review", "production-wallet-payout-review", "production-treasury-intake-risk",
 }
 
 type installItem struct {

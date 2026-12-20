@@ -1,6 +1,11 @@
 \set ON_ERROR_STOP on
 -- Disposable database only: opaque synthetic evidence; rolled back.
 BEGIN;
+-- Synthetic valuation fixture for this isolated transaction only.
+INSERT INTO public.production_treasury_risk_snapshots VALUES
+ ('production','fwd',1,clock_timestamp()-interval '1 second',clock_timestamp()+interval '1 hour',
+  1000000000000,0,1000,1000000000000,'test-valuation','test-approval');
+
 INSERT INTO public.users (environment,brand_id,id,username,display_name) VALUES
  ('production','fwd','60000000-0000-4000-8000-000000000001','irrbuyer','IRR buyer'),
  ('production','fwd','60000000-0000-4000-8000-000000000002','irrobserver','IRR observer'),

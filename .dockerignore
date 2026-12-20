@@ -7,3 +7,11 @@
 !db/migrations/
 !db/migrations/*.go
 !db/migrations/*.sql
+!db/migrations/production/
+!db/migrations/production/*.sql
+!db/security/
+!db/security/*.go
+!db/security/*.sql
+!db/bootstrap/
+!db/bootstrap/*.go
+!db/bootstrap/*.sql
