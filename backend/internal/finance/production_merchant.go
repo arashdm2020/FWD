@@ -34,7 +34,7 @@ func productionMerchantError(err error) error {
 func (s *ProductionVoucherStore) MerchantCommand(ctx context.Context, token, route, key string, input MerchantCommand) (MerchantResult, error) {
 	var result MerchantResult
 	if s == nil || s.Environment != "production" || s.Brand != "fwd" || s.DB == nil || s.Keyring == nil ||
-		!keyPattern.MatchString(key) || !keyPattern.MatchString(input.OperationID) {
+		!keyPattern.MatchString(key) || !keyPattern.MatchString(input.OperationID) || (route != "refunds" && input.RefundID != "") {
 		return result, ErrInvalid
 	}
 	for range 4 {
@@ -77,6 +77,20 @@ func (s *ProductionVoucherStore) MerchantCommand(ctx context.Context, token, rou
 			}
 			err = s.DB.QueryRow(ctx, `SELECT public.redeem_production_merchant_order($1::text,$2::text,$3::text,$4::uuid,$5::uuid,$6::jsonb,$7::text)`,
 				pgx.QueryExecModeExec, token, key, input.OperationID, input.OrderID, input.AuthorizationID, string(body), reference()).Scan(&raw)
+		case "refunds":
+			amount, parseErr := parseAmount(input.Amount)
+			if parseErr != nil || !supportedCurrency(input.Currency) || !uuidPattern.MatchString(input.OrderID) ||
+				(input.RefundID != "" && !uuidPattern.MatchString(input.RefundID)) || input.OrderKey != "" ||
+				input.AuthorizationID != "" || input.QuoteID != "" || input.SettlementID != "" ||
+				input.Recipient != "" || input.Evidence != "" {
+				return result, ErrInvalid
+			}
+			var refund any
+			if input.RefundID != "" {
+				refund = input.RefundID
+			}
+			err = s.DB.QueryRow(ctx, `SELECT public.refund_production_merchant_order($1::text,$2::text,$3::text,$4::uuid,$5::bigint,$6::text,$7::uuid,$8::text)`,
+				pgx.QueryExecModeExec, token, key, input.OperationID, input.OrderID, amount, input.Currency, refund, reference()).Scan(&raw)
 		default:
 			return result, ErrPolicy
 		}

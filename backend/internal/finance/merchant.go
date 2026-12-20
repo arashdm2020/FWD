@@ -59,6 +59,7 @@ type MerchantService struct {
 }
 
 type MerchantCommand struct {
+	RefundID        string `json:"refundId,omitempty"`
 	OperationID     string `json:"operationId"`
 	OrderKey        string `json:"orderKey,omitempty"`
 	OrderID         string `json:"orderId,omitempty"`

@@ -26,7 +26,7 @@ DO $$
 DECLARE credential uuid;
 BEGIN
  credential:=public.change_production_merchant_credential(repeat('L',43),'70000000-0000-4000-8000-000000000004','create',NULL,
-  sha256(convert_to('fwd-production-merchant:fwd_live_'||repeat('A',43),'UTF8')),'disposable',ARRAY['orders','redeem','read']);
+  sha256(convert_to('fwd-production-merchant:fwd_live_'||repeat('A',43),'UTF8')),'disposable',ARRAY['orders','redeem','read','refund']);
  IF credential IS NULL THEN RAISE EXCEPTION 'Credential not provisioned'; END IF;
 END;
 $$;
@@ -77,6 +77,58 @@ BEGIN
  OR (SELECT count(*) FROM public.merchant_purchases)<>1
  OR (SELECT sum(balance) FROM public.ledger_accounts WHERE currency='USD')<>100000000
  THEN RAISE EXCEPTION 'Merchant checkout conservation failed'; END IF;
+END;
+$$;
+SET CONSTRAINTS ALL DEFERRED;
+SET LOCAL ROLE fwd_runtime;
+DO $$
+DECLARE token text:='fwd_live_'||repeat('A',43); oid uuid; first jsonb; replay jsonb;
+BEGIN
+ SELECT NULL INTO oid;
+ -- The order identifier is obtained through the existing authenticated operation.
+ oid:=(public.read_production_merchant(token,'operation','merchant-op')->>'orderId')::uuid;
+ first:=public.refund_production_merchant_order(token,'refund-key','refund-op',oid,10000000,'USD',NULL,'TR-00000030-001-01-00007');
+ replay:=public.refund_production_merchant_order(token,'refund-key','refund-op',oid,10000000,'USD',NULL,'TR-00000030-001-01-00008');
+ IF first IS DISTINCT FROM replay OR first->>'state'<>'pending_funds' OR first->>'reserved'<>'9.850000'
+ THEN RAISE EXCEPTION 'Refund reservation or replay failed'; END IF;
+ BEGIN
+  PERFORM public.refund_production_merchant_order(token,'refund-other','refund-other',oid,10000000,'USD',NULL,'TR-00000030-001-01-00009');
+  RAISE EXCEPTION 'Excess refund accepted';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'refund_capacity' THEN RAISE; END IF; END;
+END;
+$$;
+RESET ROLE;
+-- Supply the fee difference with a balanced test journal.
+DO $$
+DECLARE j uuid; fee uuid; merchant uuid;
+BEGIN
+ SELECT id INTO fee FROM public.ledger_accounts WHERE purpose='fee' AND currency='USD';
+ SELECT id INTO merchant FROM public.ledger_accounts WHERE purpose='merchant' AND currency='USD';
+ INSERT INTO public.public_financial_references VALUES ('production','fwd','TR-00000030-001-01-00010','journal');
+ INSERT INTO public.journals(environment,brand_id,kind,reference) VALUES ('production','fwd','voucher','TR-00000030-001-01-00010') RETURNING id INTO j;
+ INSERT INTO public.ledger_entries VALUES ('production','fwd',j,1,fee,'USD','debit',150000),('production','fwd',j,2,merchant,'USD','credit',150000);
+ UPDATE public.journals SET posted=true WHERE id=j;
+END;
+$$;
+SET LOCAL ROLE fwd_runtime;
+DO $$
+DECLARE token text:='fwd_live_'||repeat('A',43); oid uuid; rid uuid; result jsonb;
+BEGIN
+ oid:=(public.read_production_merchant(token,'operation','merchant-op')->>'orderId')::uuid;
+ rid:=(public.read_production_merchant(token,'operation','refund-op')->>'refundId')::uuid;
+ result:=public.refund_production_merchant_order(token,'resume-key','resume-op',oid,10000000,'USD',rid,'TR-00000030-001-01-00011');
+ IF result->>'state'<>'completed' OR result->>'net'<>'10.000000' THEN RAISE EXCEPTION 'Refund recovery failed'; END IF;
+END;
+$$;
+RESET ROLE;
+SET CONSTRAINTS ALL IMMEDIATE;
+DO $$
+BEGIN
+ IF (SELECT balance FROM public.ledger_accounts WHERE purpose='wallet' AND currency='USD')<>90000000
+ OR (SELECT balance FROM public.ledger_accounts WHERE purpose='merchant' AND currency='USD')<>0
+ OR (SELECT reserved FROM public.ledger_accounts WHERE purpose='merchant' AND currency='USD')<>0
+ OR (SELECT sum(balance) FROM public.ledger_accounts WHERE currency='USD')<>100000000
+ THEN RAISE EXCEPTION 'Refund conservation failed'; END IF;
 END;
 $$;
 SELECT id AS old_merchant_credential FROM public.merchant_credentials WHERE environment='production' LIMIT 1 \gset
