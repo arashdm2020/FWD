@@ -227,3 +227,13 @@ them. A zero budget stops new intake. Existing orders can still be reviewed.
 Snapshot versions and reservations are immutable. Reconcile outstanding
 commitments and native holdings independently before publishing a new version.
 The treasury panel exposes the current budget and reservation totals.
+
+## Financial policy publication
+
+A finance administrator proposes limits and an optional EUR quote in the
+financial policy panel. A different finance administrator must approve the
+proposal. Publication checks both expected versions and atomically archives
+the previous financial policy. Standard and VIP transfer rates remain 1% and
+0.1%, and the split base remains 1%. Without a verified EUR quote the
+published policy supports USD only. No promotional campaign is enabled by
+this procedure. Review limits and FX validity before approval.

@@ -1,3 +1,4 @@
+import { createFinancialPolicy } from "./financial-policy.js";
 import { createIntakeRisk } from "./intake-risk.js";
 import { createVoucherReview } from "./voucher-review.js";
 import { createWalletPayoutReview } from "./wallet-payout-review.js";
@@ -163,6 +164,7 @@ function showProfile(profile) {
     wallet.open(profile);
     vouchers.open(profile);
     admin.open(profile);
+    financialPolicy.open();
     voucherReview.open();
     merchantCredentials.open();
     irr.open(profile);
@@ -325,6 +327,7 @@ $("logout").addEventListener("click", async () => {
         wallet.clear();
         vouchers.clear();
         admin.clear();
+    financialPolicy.clear();
     voucherReview.clear();
     merchantCredentials.clear();
         irr.clear();
@@ -362,6 +365,7 @@ const wallet = createWallet({request, language: () => language, onExpired: () =>
     wallet.clear();
     vouchers.clear();
         admin.clear();
+    financialPolicy.clear();
     voucherReview.clear();
     merchantCredentials.clear();
         irr.clear();
@@ -381,6 +385,7 @@ const wallet = createWallet({request, language: () => language, onExpired: () =>
 }});
 
 const admin = createAdmin({request});
+const financialPolicy = createFinancialPolicy({request});
 const merchantCredentials = createMerchantCredentials({request});
 const irr = createIRR({request});
 const cryptoDeposits = createCryptoDeposits({request});
@@ -397,6 +402,7 @@ const vouchers = createVouchers({request, language: () => language, onExpired: (
     wallet.clear();
     vouchers.clear();
         admin.clear();
+    financialPolicy.clear();
     voucherReview.clear();
     merchantCredentials.clear();
         irr.clear();

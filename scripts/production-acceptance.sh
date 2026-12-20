@@ -111,6 +111,7 @@ sql < db/security/tests/production-wallet-payout-review.sql
 sql < db/security/tests/production-telegram-delivery.sql
 sql < db/security/tests/production-identity-runtime.sql
 sql < db/security/tests/production-treasury-intake-risk.sql
+sql < db/security/tests/production-financial-policy-admin.sql
 sql < db/security/tests/production-merchant-settlements.sql
 sql < db/security/tests/production-merchant-settlement-review.sql
 

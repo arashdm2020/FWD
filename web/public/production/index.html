@@ -352,6 +352,26 @@
                         </form>
                         <div id="merchant-policies"></div>
                     </section>
+                    <section class="section" id="financial-policy" hidden>
+                        <h3>Financial policy</h3>
+                        <p id="financial-policy-current" role="status"></p>
+                        <form id="financial-policy-form" hidden>
+                            <label for="policy-issue">Unverified issuance limit, USD micro-units</label><input id="policy-issue" inputmode="numeric" pattern="[0-9]+" required>
+                            <label for="policy-withdraw">Unverified withdrawal limit, USD micro-units</label><input id="policy-withdraw" inputmode="numeric" pattern="[0-9]+" required>
+                            <label for="policy-verified">Verified withdrawal limit, USD micro-units</label><input id="policy-verified" inputmode="numeric" pattern="[0-9]+" required>
+                            <label for="policy-num">EUR per USD numerator, optional</label><input id="policy-num" inputmode="numeric" pattern="[0-9]+">
+                            <label for="policy-den">EUR per USD denominator</label><input id="policy-den" inputmode="numeric" pattern="[0-9]+">
+                            <label for="policy-until">FX quote expiry</label><input id="policy-until" type="datetime-local">
+                            <label for="policy-reason">Reason</label><input id="policy-reason" maxlength="300" required>
+                            <button type="submit">Review proposal</button>
+                        </form>
+                        <div id="financial-policy-proposals"></div>
+                        <dialog id="financial-policy-dialog" aria-label="Confirm financial policy">
+                            <p id="financial-policy-summary"></p>
+                            <button id="financial-policy-confirm" type="button">Confirm</button>
+                            <button id="financial-policy-cancel" class="secondary" type="button">Cancel</button>
+                        </dialog>
+                    </section>
                     <p id="admin-status" role="status" aria-live="polite"></p>
                     <dialog id="admin-dialog" aria-label="Review administrative action">
                         <p id="admin-summary"></p>
