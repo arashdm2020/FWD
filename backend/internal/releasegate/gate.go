@@ -33,7 +33,7 @@ func digestValid(s string) bool {
 }
 
 // Verify authenticates the exact document bytes, build and installed manifest.
-// Evidence digests identify independently retained acceptance records.
+// The readiness digest identifies the owner-reviewed checklist retained off-host.
 func Verify(document, signature, publicKey []byte, build, manifest string, now time.Time) (Authorization, error) {
 	var a Authorization
 	if len(publicKey) != ed25519.PublicKeySize || !ed25519.Verify(publicKey, document, signature) {
@@ -49,13 +49,8 @@ func Verify(document, signature, publicKey []byte, build, manifest string, now t
 		now.Before(a.NotBefore) || !now.Before(a.ExpiresAt) {
 		return Authorization{}, ErrDenied
 	}
-	if len(a.Evidence) != 6 {
+	if len(a.Evidence) != 1 || !digestValid(a.Evidence["readiness"]) {
 		return Authorization{}, ErrDenied
-	}
-	for _, gate := range []string{"product", "engineering", "finance", "security", "operations", "market"} {
-		if !digestValid(a.Evidence[gate]) {
-			return Authorization{}, ErrDenied
-		}
 	}
 	return a, nil
 }

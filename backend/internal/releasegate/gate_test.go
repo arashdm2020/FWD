@@ -18,9 +18,7 @@ func TestReleaseAuthorization(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	a := Authorization{BuildSHA256: digest, ManifestSHA256: digest, Origin: "https://fwd.foxwd.tech",
 		NotBefore: now.Add(-time.Minute), ExpiresAt: now.Add(time.Minute), Evidence: map[string]string{}}
-	for _, k := range []string{"product", "engineering", "finance", "security", "operations", "market"} {
-		a.Evidence[k] = digest
-	}
+	a.Evidence["readiness"] = digest
 	doc, _ := json.Marshal(a)
 	sig := ed25519.Sign(priv, doc)
 	if _, err = Verify(doc, sig, pub, digest, digest, now); err != nil {
@@ -46,9 +44,20 @@ func TestReleaseAuthorization(t *testing.T) {
 			}
 		})
 	}
-	delete(a.Evidence, "finance")
+	delete(a.Evidence, "readiness")
 	doc, _ = json.Marshal(a)
 	if _, err = Verify(doc, ed25519.Sign(priv, doc), pub, digest, digest, now); err == nil {
 		t.Fatal("missing evidence accepted")
+	}
+	a.Evidence["readiness"] = "not-a-digest"
+	doc, _ = json.Marshal(a)
+	if _, err = Verify(doc, ed25519.Sign(priv, doc), pub, digest, digest, now); err == nil {
+		t.Fatal("invalid checklist digest accepted")
+	}
+	a.Evidence["readiness"] = digest
+	a.Evidence["extra"] = digest
+	doc, _ = json.Marshal(a)
+	if _, err = Verify(doc, ed25519.Sign(priv, doc), pub, digest, digest, now); err == nil {
+		t.Fatal("unexpected evidence accepted")
 	}
 }
