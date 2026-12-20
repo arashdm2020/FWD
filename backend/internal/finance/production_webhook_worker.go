@@ -34,6 +34,37 @@ type ProductionWebhookWorker struct {
 	client  *http.Client
 }
 
+// readWebhookKey rejects symlinks, broad permissions and oversized files.
+func readWebhookKey(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		return nil, ErrPolicy
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, ErrPolicy
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(info, opened) || !opened.Mode().IsRegular() || opened.Mode().Perm()&0077 != 0 {
+		return nil, ErrPolicy
+	}
+	key, err := io.ReadAll(io.LimitReader(f, 129))
+	if err != nil || len(key) < 32 || len(key) > 128 {
+		clear(key)
+		return nil, ErrPolicy
+	}
+	var nonzero byte
+	for _, b := range key {
+		nonzero |= b
+	}
+	if nonzero == 0 {
+		clear(key)
+		return nil, ErrPolicy
+	}
+	return key, nil
+}
+
 func LoadProductionWebhookWorker(path string) (*ProductionWebhookWorker, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil || len(raw) > 1<<20 {
@@ -50,8 +81,8 @@ func LoadProductionWebhookWorker(path string) (*ProductionWebhookWorker, error) 
 			!uuidPattern.MatchString(d.ServiceID) || !strings.HasPrefix(d.Destination, "endpoint:") || len(d.Destination) > 89 || d.KeyVersion < 1 {
 			return nil, ErrPolicy
 		}
-		key, err := os.ReadFile(d.KeyFile)
-		if err != nil || len(key) < 32 || len(key) > 128 {
+		key, err := readWebhookKey(d.KeyFile)
+		if err != nil {
 			return nil, ErrPolicy
 		}
 		id := webhookTargetID(d.ServiceID, d.Destination, d.KeyVersion)

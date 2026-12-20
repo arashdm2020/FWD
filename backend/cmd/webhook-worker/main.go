@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/arashdm2020/FWD/backend/internal/dbrole"
 	"github.com/arashdm2020/FWD/backend/internal/finance"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,8 +32,10 @@ func main() {
 		os.Exit(1)
 	}
 	cfg.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
-		_, err := c.Exec(ctx, "SET ROLE fwd_merchant_delivery_worker")
-		return err
+		if _, err := c.Exec(ctx, "SET ROLE fwd_merchant_delivery_worker"); err != nil {
+			return err
+		}
+		return dbrole.Validate(ctx, c, "fwd_merchant_delivery_worker")
 	}
 	cfg.MaxConns = 2
 	db, err := pgxpool.NewWithConfig(ctx, cfg)

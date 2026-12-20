@@ -74,6 +74,10 @@ docker run --rm --network "$network" \
     --mount "type=bind,src=$root,dst=/src,readonly" -w /src \
     -e FWD_PRODUCTION_INSTALL_TEST_DATABASE_URL=postgres://fwd_test:disposable-only@db:5432/fwd_production_install_test?sslmode=disable \
     golang:1.25.5-bookworm go test -count=1 -v -run '^TestProductionCandidateInstall$' ./db/migrations
+docker run --rm --network "$network" \
+    --mount "type=bind,src=$root,dst=/src,readonly" -w /src \
+    -e FWD_PRODUCTION_INSTALL_TEST_DATABASE_URL=postgres://fwd_test:disposable-only@db:5432/fwd_production_install_test?sslmode=disable \
+    golang:1.25.5-bookworm go test -count=1 -v -run '^TestDedicatedLoginBoundary$' ./backend/internal/dbrole
 docker exec "$pg" createdb -U fwd_test -T fwd_production_install_test production_acceptance
 sql() { docker exec -i "$pg" psql -X -q -v ON_ERROR_STOP=1 -U fwd_test -d production_acceptance "$@"; }
 sql < db/security/tests/transfer-executor.sql
