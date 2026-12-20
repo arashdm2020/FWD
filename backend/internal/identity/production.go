@@ -46,6 +46,9 @@ func (s Store) SignInTelegram(
 		return "", err
 	}
 
+	if s.Restricted {
+		return s.signInVerifiedRestricted(ctx, verified, requestedUsername)
+	}
 	subject := strconv.FormatInt(verified.User.ID, 10)
 
 	tx, err := s.DB.Begin(ctx)
@@ -314,5 +317,48 @@ func (s Store) SignInTelegram(
 		return "", err
 	}
 
+	return token, nil
+}
+
+// The caller has already verified the Telegram signature and freshness.
+func (s Store) signInVerifiedRestricted(ctx context.Context, v TelegramIdentity, requested string) (string, error) {
+	username := strings.TrimSpace(requested)
+	if username != "" && !usernamePattern.MatchString(username) {
+		return "", ErrInvalidUsername
+	}
+	display := strings.TrimSpace(v.User.FirstName + " " + v.User.LastName)
+	if display == "" || !utf8.ValidString(display) || utf8.RuneCountInString(display) > 256 {
+		display = username
+	}
+	locale := "en"
+	if v.User.LanguageCode == "fa" || strings.HasPrefix(v.User.LanguageCode, "fa-") {
+		locale = "fa"
+	}
+	var random [32]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return "", err
+	}
+	token := base64.RawURLEncoding.EncodeToString(random[:])
+	digest := sha256.Sum256([]byte(token))
+	var id string
+	err := s.DB.QueryRow(ctx, `SELECT public.provision_verified_telegram_identity($1::bigint,$2::text,$3::text,$4::text,$5::bytea,$6::timestamptz,$7::bytea)::text`,
+		pgx.QueryExecModeExec, v.User.ID, username, display, locale, v.ReplayKey[:], v.AuthDate, digest[:]).Scan(&id)
+	if err != nil {
+		var e *pgconn.PgError
+		if errors.As(err, &e) {
+			switch e.Message {
+			case "registration_required":
+				return "", ErrRegistrationRequired
+			case "invalid_username":
+				return "", ErrInvalidUsername
+			case "telegram_replay":
+				return "", ErrTelegramReplay
+			}
+			if e.Code == "23505" {
+				return "", ErrUsernameUnavailable
+			}
+		}
+		return "", err
+	}
 	return token, nil
 }

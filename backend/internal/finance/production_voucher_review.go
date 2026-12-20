@@ -90,3 +90,7 @@ func voucherReviewError(err error) error {
 	}
 	return adminError(err)
 }
+
+func (s *ProductionVoucherReview) MatchesDatabase(ctx context.Context, db *pgxpool.Pool) bool {
+	return s != nil && dbrole.SameDatabase(ctx, s.db, db)
+}

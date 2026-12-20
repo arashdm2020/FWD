@@ -157,3 +157,7 @@ func (m *ProductionMerchantManager) Services(ctx context.Context, session string
 	err := m.db.QueryRow(ctx, `SELECT public.list_production_merchant_services($1::text)`, pgx.QueryExecModeExec, session).Scan(&raw)
 	return json.RawMessage(raw), merchantManagementError(err)
 }
+
+func (s *ProductionMerchantManager) MatchesDatabase(ctx context.Context, db *pgxpool.Pool) bool {
+	return s != nil && dbrole.SameDatabase(ctx, s.db, db)
+}

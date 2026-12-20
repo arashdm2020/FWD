@@ -5,8 +5,10 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -25,8 +27,9 @@ type Scope struct {
 }
 
 type Store struct {
-	DB    *pgxpool.Pool
-	Scope Scope
+	DB         *pgxpool.Pool
+	Scope      Scope
+	Restricted bool
 }
 
 // SignInFixture accepts an adapter selected by server routing.
@@ -59,6 +62,16 @@ func (s Store) SignInFixture(ctx context.Context, provider string) (string, erro
 
 func (s Store) Profile(ctx context.Context, token string) (Profile, error) {
 	digest := sha256.Sum256([]byte(token))
+	if s.Restricted && s.Scope.Environment == "production" {
+		var p Profile
+		var raw []byte
+		err := s.DB.QueryRow(ctx, `SELECT public.production_identity_profile($1::bytea)`, digest[:]).Scan(&raw)
+		if err != nil || len(raw) == 0 {
+			return p, pgx.ErrNoRows
+		}
+		err = json.Unmarshal(raw, &p)
+		return p, err
+	}
 	var p Profile
 	err := s.DB.QueryRow(ctx, `SELECT u.id::text, u.username, u.display_name, COALESCE(l.locale, 'en')
         FROM sessions s JOIN users u ON (s.environment,s.brand_id,s.user_id)=(u.environment,u.brand_id,u.id)
@@ -70,6 +83,10 @@ func (s Store) Profile(ctx context.Context, token string) (Profile, error) {
 
 func (s Store) SignOut(ctx context.Context, token string) error {
 	digest := sha256.Sum256([]byte(token))
+	if s.Restricted && s.Scope.Environment == "production" {
+		_, err := s.DB.Exec(ctx, `SELECT public.end_production_identity_session($1::bytea)`, digest[:])
+		return err
+	}
 	_, err := s.DB.Exec(ctx, "DELETE FROM sessions WHERE environment=$1 AND brand_id=$2 AND digest=$3",
 		s.Scope.Environment, s.Scope.Brand, digest[:])
 	return err

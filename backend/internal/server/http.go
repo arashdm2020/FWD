@@ -44,14 +44,39 @@ func HandlerWithPasskeys(config Config, db *pgxpool.Pool, service *passkey.Servi
 }
 
 func buildHandlerWithProductionVouchers(config Config, db *pgxpool.Pool, vouchers finance.VoucherStore, productionFinance bool, productionVouchers *finance.ProductionVoucherStore, passkeys ...*passkey.Service) http.Handler {
+	return buildHandlerWithServices(config, db, vouchers, productionFinance, productionVouchers, nil, false, passkeys...)
+}
+
+// HandlerWithProductionServices connects independently restricted service pools.
+// The caller must enforce the production release gate before serving traffic.
+func HandlerWithProductionServices(config Config, identityStore identity.Store, vouchers *finance.ProductionVoucherStore, service *passkey.Service) http.Handler {
+	if config.Environment != "production" || !config.ProductionIdentityOnly || config.FixtureAuth ||
+		!identityStore.Restricted || identityStore.Scope.Environment != "production" || identityStore.Scope.Brand != "fwd" ||
+		identityStore.DB == nil || vouchers == nil || vouchers.DB == nil || vouchers.Environment != "production" || vouchers.Brand != "fwd" ||
+		vouchers.MerchantManager == nil || vouchers.TreasuryReview == nil || vouchers.VoucherReview == nil || service == nil {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { failure(w, 503, "production_unavailable") })
+	}
+	return buildHandlerWithServices(config, vouchers.DB, finance.VoucherStore{}, true, vouchers, &identityStore, true, service)
+}
+
+func buildHandlerWithServices(config Config, db *pgxpool.Pool, vouchers finance.VoucherStore, productionFinance bool, productionVouchers *finance.ProductionVoucherStore, identityStore *identity.Store, candidateReady bool, passkeys ...*passkey.Service) http.Handler {
 	scope := identity.Scope{Environment: config.Environment, Brand: "fwd"}
 	api := API{config, identity.Store{DB: db, Scope: scope}, finance.Store{DB: db, Scope: scope}, vouchers, finance.MerchantStore{VoucherStore: vouchers}}
+	if identityStore != nil {
+		api.store = *identityStore
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		if !migrations.ReadyForEnvironment(r.Context(), db, config.Environment) {
+		ready := migrations.ReadyForEnvironment(r.Context(), db, config.Environment)
+		if candidateReady && config.Environment == "production" {
+			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+			ready = migrations.VerifyProductionCandidate(ctx, db) == nil
+			cancel()
+		}
+		if !ready {
 			failure(w, 503, "not_ready")
 			return
 		}
@@ -132,7 +157,9 @@ func buildHandlerWithProductionVouchers(config Config, db *pgxpool.Pool, voucher
 		// Only bearer-authenticated merchant commands bypass browser Origin checks.
 		serverToServer := r.URL.Path == "/v1/merchant/orders" ||
 			r.URL.Path == "/v1/merchant/redemptions" ||
-			r.URL.Path == "/v1/merchant/refunds" || r.URL.Path == "/telegram/webhook"
+			r.URL.Path == "/v1/merchant/refunds" ||
+			r.URL.Path == "/v1/merchant/withdrawals" ||
+			r.URL.Path == "/v1/merchant/withdrawal-cancel" || r.URL.Path == "/telegram/webhook"
 		if (origin != "" && origin != config.Origin) || (r.Method == http.MethodPost && !serverToServer && origin != config.Origin) {
 			failure(w, 403, "invalid_origin")
 			return

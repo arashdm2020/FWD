@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"github.com/arashdm2020/FWD/backend/internal/dbrole"
 	"net/url"
 	"os"
 	"strconv"
@@ -22,7 +23,13 @@ type Config struct {
 	ManualDepositCard      string
 }
 
-func LoadConfig() (Config, error) {
+func LoadConfig() (Config, error) { return loadConfig(false) }
+
+// LoadPreflightConfig reads the restricted consumer credential without
+// exposing it through the process environment.
+func LoadPreflightConfig() (Config, error) { return loadConfig(true) }
+
+func loadConfig(preflight bool) (Config, error) {
 	fixture, err := strconv.ParseBool(setting("FWD_FIXTURE_AUTH", "true"))
 	if err != nil {
 		return Config{}, errors.New("invalid FWD_FIXTURE_AUTH")
@@ -36,6 +43,16 @@ func LoadConfig() (Config, error) {
 		ManualDepositCard: setting("FWD_SANDBOX_MANUAL_DEPOSIT_CARD", "0000000000000000"),
 	}
 
+	if preflight {
+		if config.Environment != "production" {
+			return Config{}, errors.New("preflight requires production")
+		}
+		value, err := dbrole.ReadSecret(os.Getenv("FWD_CONSUMER_DATABASE_URL_FILE"))
+		if err != nil {
+			return Config{}, errors.New("consumer database credential unavailable")
+		}
+		config.DatabaseURL = value
+	}
 	if config.Environment == "production" {
 		config.ProductionIdentityOnly =
 			os.Getenv("FWD_PRODUCTION_MODE") == "identity-only"

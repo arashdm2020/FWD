@@ -99,3 +99,15 @@ func treasuryReviewError(err error) error {
 	}
 	return productionTransferError(err)
 }
+
+func OpenProductionTreasuryReviewFile(ctx context.Context, path string) (*ProductionTreasuryReview, error) {
+	dsn, err := dbrole.ReadSecret(path)
+	if err != nil {
+		return nil, ErrPolicy
+	}
+	return OpenProductionTreasuryReview(ctx, dsn)
+}
+
+func (s *ProductionTreasuryReview) MatchesDatabase(ctx context.Context, db *pgxpool.Pool) bool {
+	return s != nil && dbrole.SameDatabase(ctx, s.db, db)
+}

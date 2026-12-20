@@ -1,6 +1,7 @@
 package migrations
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"fmt"
@@ -26,7 +27,7 @@ var productionContracts = []string{
 	"production-irr-orders", "production-merchant-orders", "production-merchant-checkout",
 	"production-merchant-reads", "production-merchant-delivery", "production-merchant-refunds",
 	"production-treasury-reconciliation", "production-treasury-policy", "production-treasury-overview",
-	"production-wallet-reads", "production-admin", "production-support", "production-notifications", "production-telegram-delivery", "production-vip-admin", "production-merchant-onboarding", "production-merchant-credentials", "production-merchant-policy", "production-crypto-orders", "production-crypto-review", "production-kyc", "production-wallet-payouts", "production-merchant-settlements", "production-merchant-settlement-review", "production-wallet-payout-review",
+	"production-wallet-reads", "production-admin", "production-support", "production-notifications", "production-telegram-delivery", "production-identity-runtime", "production-runtime-readiness", "production-vip-admin", "production-merchant-onboarding", "production-merchant-credentials", "production-merchant-policy", "production-crypto-orders", "production-crypto-review", "production-kyc", "production-wallet-payouts", "production-merchant-settlements", "production-merchant-settlement-review", "production-wallet-payout-review",
 }
 
 type installItem struct {
@@ -190,23 +191,38 @@ func VerifyProductionCandidate(ctx context.Context, db *pgxpool.Pool) error {
 	}
 	defer tx.Rollback(ctx)
 	items := productionInstallItems()
-	var count int
-	if err = tx.QueryRow(ctx, "SELECT count(*) FROM public.production_installations").Scan(&count); err != nil {
+	rows, err := tx.Query(ctx, "SELECT position,name,sha256 FROM public.production_installations ORDER BY position")
+	if err != nil {
 		return fmt.Errorf("production manifest unavailable: %w", err)
 	}
-	if count != len(items) {
-		return fmt.Errorf("production installation manifest mismatch")
-	}
-	for i, item := range items {
-		raw, e := fs.ReadFile(item.source, item.path)
+	defer rows.Close()
+	i := 0
+	for rows.Next() {
+		var position int
+		var name string
+		var checksum []byte
+		if err = rows.Scan(&position, &name, &checksum); err != nil {
+			return err
+		}
+		if i >= len(items) || position != i+1 || name != items[i].name {
+			return fmt.Errorf("production installation manifest mismatch")
+		}
+		raw, e := fs.ReadFile(items[i].source, items[i].path)
 		if e != nil {
-			return fmt.Errorf("%s: %w", item.name, e)
+			return fmt.Errorf("%s: %w", name, e)
 		}
 		sum := sha256.Sum256(raw)
-		var matches bool
-		if e = tx.QueryRow(ctx, "SELECT name=$2 AND sha256=$3 FROM public.production_installations WHERE position=$1", i+1, item.name, sum[:]).Scan(&matches); e != nil || !matches {
-			return fmt.Errorf("production manifest checksum mismatch: %s", item.name)
+		if !bytes.Equal(checksum, sum[:]) {
+			return fmt.Errorf("production manifest checksum mismatch: %s", name)
 		}
+		i++
 	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	if i != len(items) {
+		return fmt.Errorf("production installation manifest mismatch")
+	}
+
 	return tx.Commit(ctx)
 }

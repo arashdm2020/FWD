@@ -69,6 +69,11 @@ func (s Store) PurgeTelegramReplays(
 		return 0, ErrTelegramAuth
 	}
 
+	if s.Restricted {
+		var count int64
+		err := s.DB.QueryRow(ctx, `SELECT public.purge_production_identity()`).Scan(&count)
+		return count, err
+	}
 	tag, err := s.DB.Exec(ctx, `
         DELETE FROM telegram_auth_replays
         WHERE environment = $1
