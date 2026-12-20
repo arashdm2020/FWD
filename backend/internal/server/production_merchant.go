@@ -21,7 +21,7 @@ func (api API) productionMerchantRoutes(mux *http.ServeMux, store *finance.Produ
 		}
 		merchantReply(w, result, err)
 	}
-	for _, route := range []string{"orders", "redemptions", "refunds"} {
+	for _, route := range []string{"orders", "redemptions", "refunds", "withdrawals", "withdrawal-cancel"} {
 		mux.HandleFunc("POST /v1/merchant/"+route, func(w http.ResponseWriter, r *http.Request) {
 			token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 			if !ok {

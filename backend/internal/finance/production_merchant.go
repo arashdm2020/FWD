@@ -91,6 +91,48 @@ func (s *ProductionVoucherStore) MerchantCommand(ctx context.Context, token, rou
 			}
 			err = s.DB.QueryRow(ctx, `SELECT public.refund_production_merchant_order($1::text,$2::text,$3::text,$4::uuid,$5::bigint,$6::text,$7::uuid,$8::text)`,
 				pgx.QueryExecModeExec, token, key, input.OperationID, input.OrderID, amount, input.Currency, refund, reference()).Scan(&raw)
+		case "withdrawals", "withdrawal-cancel":
+			if input.OrderKey != "" || input.OrderID != "" || input.AuthorizationID != "" || input.QuoteID != "" || input.Recipient != "" || input.Evidence != "" || input.RefundID != "" {
+				return result, ErrInvalid
+			}
+			var currency, amount, cancel any
+			if route == "withdrawals" {
+				n, e := parseAmount(input.Amount)
+				if e != nil || !supportedCurrency(input.Currency) || input.SettlementID != "" {
+					return result, ErrInvalid
+				}
+				currency, amount = input.Currency, n
+			} else {
+				if !uuidPattern.MatchString(input.SettlementID) || input.Amount != "" || input.Currency != "" {
+					return result, ErrInvalid
+				}
+				cancel = input.SettlementID
+			}
+			err = s.DB.QueryRow(ctx, `SELECT public.request_production_merchant_settlement($1::text,$2::text,$3::text,$4::text,$5::bigint,$6::uuid,$7::text)`,
+				pgx.QueryExecModeExec, token, key, input.OperationID, currency, amount, cancel, reference()).Scan(&raw)
+			if err == nil {
+				var receipt struct {
+					ID        string `json:"settlementId"`
+					Reference string `json:"reference"`
+					State     string `json:"state"`
+					Currency  string `json:"currency"`
+					Gross     string `json:"grossUnits"`
+					Fee       string `json:"feeUnits"`
+					Net       string `json:"netUnits"`
+					Policy    int    `json:"policyVersion"`
+				}
+				if json.Unmarshal(raw, &receipt) != nil || !uuidPattern.MatchString(receipt.ID) || !referencePattern.MatchString(receipt.Reference) {
+					return result, errors.New("invalid settlement receipt")
+				}
+				gross, e1 := strconv.ParseInt(receipt.Gross, 10, 64)
+				fee, e2 := strconv.ParseInt(receipt.Fee, 10, 64)
+				net, e3 := strconv.ParseInt(receipt.Net, 10, 64)
+				if e1 != nil || e2 != nil || e3 != nil || gross <= 0 || fee < 0 || net != gross-fee {
+					return result, errors.New("invalid settlement amounts")
+				}
+				return MerchantResult{OperationID: input.OperationID, Reference: receipt.Reference, SettlementID: receipt.ID, State: receipt.State,
+					Currency: receipt.Currency, Gross: decimal(gross), Fee: decimal(fee), Net: decimal(net), PolicyVersion: receipt.Policy, Version: 1}, nil
+			}
 		default:
 			return result, ErrPolicy
 		}
