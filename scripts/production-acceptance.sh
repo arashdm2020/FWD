@@ -176,3 +176,6 @@ docker exec "$web" wget -q -O - http://127.0.0.1:8080/readyz
 docker exec "$web" wget -q -O - http://127.0.0.1:8080/production/ | grep -q 'Financial services'
 docker exec "$web" wget -q -O - http://127.0.0.1:8080/production/wallet.js >/dev/null
 echo 'Existing foundation acceptance passed. Production activation requires the remaining execution contracts and end-to-end tests.'
+
+# Validate the private deployment without publishing host ports.
+bash scripts/private-acceptance.sh
