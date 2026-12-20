@@ -174,7 +174,7 @@ BEGIN
         VALUES ('production','fwd',new_journal_id,'voucher.split',outcome);
     SET CONSTRAINTS public.voucher_liability_on_voucher, public.voucher_liability_on_control, public.journal_commit_guard IMMEDIATE;
     SET CONSTRAINTS public.voucher_liability_on_voucher, public.voucher_liability_on_control, public.journal_commit_guard DEFERRED;
-    RETURN outcome||jsonb_build_object('newlyIssued',true,'childKind',voucher.kind);
+    RETURN outcome;
 END;
 $$;
 REVOKE ALL ON FUNCTION public.split_wallet_voucher(text,text,uuid,integer[],jsonb,text) FROM PUBLIC;

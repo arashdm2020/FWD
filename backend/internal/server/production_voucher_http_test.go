@@ -113,14 +113,29 @@ func TestProductionVoucherHTTP(t *testing.T) {
 	}
 	status, repeated := call("POST", "/v1/vouchers/command", "http-issue", issue)
 	var issued, replay finance.VoucherResult
-	if status != 200 || json.Unmarshal(repeated, &replay) != nil || replay.Code != "" {
+	if status != 200 || json.Unmarshal(repeated, &replay) != nil || bytes.Contains(repeated, []byte(`"code":`)) {
 		t.Fatal("issuance replay exposed code")
 	}
 
-	if err := json.Unmarshal(first, &issued); err != nil || issued.VoucherID == "" || issued.Code == "" || replay.VoucherID != issued.VoucherID || replay.Reference != issued.Reference {
+	if err := json.Unmarshal(first, &issued); err != nil || issued.VoucherID == "" || bytes.Contains(first, []byte(`"code":`)) || replay.VoucherID != issued.VoucherID || replay.Reference != issued.Reference {
 		t.Fatal("invalid issuance receipt")
 	}
 	status, listed := call("GET", "/v1/vouchers", "", finance.VoucherCommand{})
+	status, _ = call("POST", "/v1/vouchers/reveal", "", map[string]string{"voucherId": issued.VoucherID})
+	if status != 403 {
+		t.Fatalf("unverified disclosure: %d", status)
+	}
+	if _, err := admin.Exec(ctx, `INSERT INTO voucher_stepups VALUES ('production','fwd',$1,$2,now()+interval '2 minutes')`, digest[:], actor); err != nil {
+		t.Fatal("strong-factor fixture failed", err)
+	}
+	status, revealed := call("POST", "/v1/vouchers/reveal", "", map[string]string{"voucherId": issued.VoucherID})
+	var secret struct {
+		Code string `json:"code"`
+	}
+	if status != 200 || json.Unmarshal(revealed, &secret) != nil || secret.Code == "" {
+		t.Fatalf("authorized disclosure: %d", status)
+	}
+
 	var inventory []finance.Voucher
 	if status != 200 || json.Unmarshal(listed, &inventory) != nil || len(inventory) != 1 ||
 		inventory[0].ID != issued.VoucherID || inventory[0].Amount != "10.000000" {
@@ -165,12 +180,12 @@ func TestProductionVoucherHTTP(t *testing.T) {
 	status, first = call("POST", "/v1/vouchers/command", "http-split", split)
 	var children finance.VoucherResult
 	if status != 200 || json.Unmarshal(first, &children) != nil || len(children.Children) != 2 ||
-		len(children.Codes) != 2 || children.Fee != "0.200000" || children.Net != "19.800000" {
+		children.Fee != "0.200000" || children.Net != "19.800000" {
 		t.Fatalf("split allocation failed: status=%d", status)
 	}
 	status, repeated = call("POST", "/v1/vouchers/command", "http-split", split)
 	var splitReplay finance.VoucherResult
-	if status != 200 || json.Unmarshal(repeated, &splitReplay) != nil || len(splitReplay.Codes) != 0 || splitReplay.Reference != children.Reference {
+	if status != 200 || json.Unmarshal(repeated, &splitReplay) != nil || bytes.Contains(repeated, []byte(`"codes":`)) || splitReplay.Reference != children.Reference {
 		t.Fatal("split replay exposed codes")
 	}
 

@@ -6,16 +6,16 @@ export function createVouchers({ request, language, onExpired }) {
         en: { title: "Vouchers", refresh: "Refresh vouchers", empty: "No vouchers", review: "Review action",
             confirm: "Confirm action", retry: "Recover result", cancel: "Cancel", unknown: "Outcome unknown. Recover using the same request.",
             failed: "Action rejected or unavailable.", done: "Action completed", loading: "Loading…", choose: "Select voucher",
-            send: "Transfer", recipient: "Recipient username", source: "Fee source", issue: "Issue", redeem: "Redeem", freeze: "Freeze", refund: "Expiry refund", split: "Split", claim: "Claim",
+            reveal: "Reveal code", stepup: "Strong verification required to reveal the code.", send: "Transfer", recipient: "Recipient username", source: "Fee source", issue: "Issue", redeem: "Redeem", freeze: "Freeze", refund: "Expiry refund", split: "Split", claim: "Claim",
             cancelVoucher: "Cancel issuance", codeLost: "Issuance already completed. Code was shown once. Cancel and reissue if it was lost.", amount: "Amount", currency: "Currency", code: "Voucher code", weights: "Split weights (e.g. 1,1)" },
         fa: { title: "ووچرها", refresh: "به‌روزرسانی", empty: "ووچری موجود نیست", review: "بررسی عملیات",
             confirm: "تأیید عملیات", retry: "بازیابی نتیجه", cancel: "انصراف", unknown: "نتیجه نامشخص است. همین درخواست را بازیابی کنید.",
             failed: "عملیات رد شد یا در دسترس نیست.", done: "عملیات انجام شد", loading: "در حال دریافت…", choose: "انتخاب ووچر",
-            send: "انتقال", recipient: "نام کاربری گیرنده", source: "منبع کارمزد", issue: "صدور", redeem: "بازخرید", freeze: "انجماد", refund: "درخواست استرداد", split: "تقسیم", claim: "ادعا",
+            reveal: "نمایش کد", stepup: "برای نمایش کد تأیید هویت قوی لازم است.", send: "انتقال", recipient: "نام کاربری گیرنده", source: "منبع کارمزد", issue: "صدور", redeem: "بازخرید", freeze: "انجماد", refund: "درخواست استرداد", split: "تقسیم", claim: "ادعا",
             cancelVoucher: "لغو صدور", codeLost: "صدور قبلاً انجام شده و کد فقط یک بار نمایش داده می‌شود. در صورت گم شدن، لغو و دوباره صادر کنید.", amount: "مبلغ", currency: "ارز", code: "کد ووچر", weights: "وزن‌ها (مثلاً 1,1)" }
     };
     const t = key => labels[language()][key];
-    const actions = ["issue", "redeem", "send", "split", "claim", "freeze", "refund", "cancel"];
+    const actions = ["reveal", "issue", "redeem", "send", "split", "claim", "freeze", "refund", "cancel"];
     let inventory = [];
     function fields() {
         const action = $("voucher-action").value;
@@ -95,6 +95,21 @@ export function createVouchers({ request, language, onExpired }) {
         } else {
             input.voucherId = $("voucher-select").value;
             if (!inventory.some(v => v.id === input.voucherId)) return;
+            if (action === "reveal") {
+                hideSecret(); busy = true; render(); const current = epoch;
+                try {
+                    const response = await request("/v1/vouchers/reveal", {method:"POST",
+                        headers:{"Content-Type":"application/json"}, body:JSON.stringify(input)});
+                    if (current !== epoch) return;
+                    if (response.status === 401) return onExpired();
+                    if (response.ok && typeof response.data?.code === "string") {
+                        $("voucher-secret").textContent = response.data.code;
+                        $("voucher-secret-panel").hidden = false;
+                    } else $("voucher-status").textContent = response.status === 403 ? t("stepup") : t("failed");
+                } catch { if (current === epoch) $("voucher-status").textContent = t("failed"); }
+                finally { if (current === epoch) { busy=false; render(); } }
+                return;
+            }
             if (action === "send") {
                 const recipient = $("voucher-recipient").value.trim();
                 if (!recipient) return;
@@ -145,16 +160,8 @@ export function createVouchers({ request, language, onExpired }) {
             if (current !== epoch) return;
             if (result.status === 401) return onExpired();
             if (result.ok && result.data?.reference) {
-                const codes = [result.data.code, ...(Array.isArray(result.data.codes) ? result.data.codes : [])]
-                    .filter(code => typeof code === "string" && code.startsWith("FWD-"));
-                if (codes.length) {
-                    $("voucher-secret").textContent = codes.join("\n");
-                    $("voucher-secret-panel").hidden = false;
-                }
-                const codeLost = ["issue", "split"].includes(pending.input.action) && !codes.length;
                 pending = null; $("voucher-dialog").close(); $("voucher-form").reset();
                 $("voucher-status").textContent = t("done"); busy = false; await refresh();
-                if (codeLost && current === epoch) $("voucher-status").textContent = t("codeLost");
             } else if ([400,403,404,409,422,429].includes(result.status)) {
                 pending = null; $("voucher-dialog").close(); $("voucher-status").textContent = t("failed");
             } else $("voucher-message").textContent = t("unknown");

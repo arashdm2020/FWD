@@ -49,20 +49,12 @@ func (s *ProductionVoucherStore) Issue(ctx context.Context, token, key string, i
 			pgx.QueryExecModeExec, token, key, input.Currency, amount, input.Kind, input.Days,
 			version, digest, envelope, masked, reference()).Scan(&raw)
 		if err == nil {
-			var receipt struct {
-				VoucherResult
-				NewlyIssued bool `json:"newlyIssued"`
-			}
-			if err := json.Unmarshal(raw, &receipt); err != nil {
+			if err := json.Unmarshal(raw, &result); err != nil {
 				return VoucherResult{}, err
 			}
-			result = receipt.VoucherResult
 			if !uuidPattern.MatchString(result.VoucherID) || !referencePattern.MatchString(result.Reference) ||
 				result.Status != "active" || result.Net != decimal(amount) {
 				return VoucherResult{}, errors.New("invalid voucher issuance receipt")
-			}
-			if receipt.NewlyIssued {
-				result.Code = code
 			}
 			return result, nil
 		}

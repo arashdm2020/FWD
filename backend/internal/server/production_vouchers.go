@@ -48,6 +48,22 @@ func (api API) productionVoucherRoutes(mux *http.ServeMux, store *finance.Produc
 		result, err := store.History(r.Context(), session.Value, r.URL.Query().Get("reference"))
 		voucherResponse(w, result, err)
 	})
+	mux.HandleFunc("POST /v1/vouchers/reveal", func(w http.ResponseWriter, r *http.Request) {
+		session, err := r.Cookie(cookieName)
+		if err != nil {
+			failure(w, 401, "unauthenticated")
+			return
+		}
+		var input struct {
+			VoucherID string `json:"voucherId"`
+		}
+		if !decodeFinancial(w, r, &input) {
+			return
+		}
+		code, err := store.Reveal(r.Context(), session.Value, input.VoucherID)
+		w.Header().Set("Cache-Control", "no-store")
+		voucherResponse(w, map[string]string{"code": code}, err)
+	})
 	mux.HandleFunc("POST /v1/vouchers/preview", func(w http.ResponseWriter, r *http.Request) {
 		session, err := r.Cookie(cookieName)
 		if err != nil {

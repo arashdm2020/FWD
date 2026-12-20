@@ -83,7 +83,7 @@ sql <<'SQL'
 CREATE ROLE fwd_runtime NOLOGIN NOINHERIT;
 CREATE ROLE fwd_ledger_writer NOLOGIN NOINHERIT;
 SQL
-for contract in ledger-privileges transfer-authorization transfer-policy transfer-executor execute-wallet-transfer production-preview voucher-runtime-boundary production-voucher-issue production-voucher-disposition production-voucher-read production-voucher-split production-voucher-claim production-voucher-expiry production-voucher-transfer production-voucher-inbox production-voucher-refund-worker production-voucher-review production-treasury-accounting production-manual-irr-settlement production-irr-orders production-merchant-orders production-merchant-checkout production-merchant-reads production-merchant-delivery production-merchant-refunds production-treasury-reconciliation production-treasury-policy production-wallet-reads production-admin; do
+for contract in ledger-privileges transfer-authorization transfer-policy transfer-executor execute-wallet-transfer production-preview voucher-runtime-boundary production-voucher-issue production-voucher-reveal production-voucher-disposition production-voucher-read production-voucher-split production-voucher-claim production-voucher-expiry production-voucher-transfer production-voucher-inbox production-voucher-refund-worker production-voucher-review production-treasury-accounting production-manual-irr-settlement production-irr-orders production-merchant-orders production-merchant-checkout production-merchant-reads production-merchant-delivery production-merchant-refunds production-treasury-reconciliation production-treasury-policy production-wallet-reads production-admin; do
     sql < "db/security/$contract.sql"
 done
 sql < db/security/tests/transfer-executor.sql

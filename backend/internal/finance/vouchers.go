@@ -71,8 +71,6 @@ type VoucherCommand struct {
 }
 
 type VoucherResult struct {
-	Codes     []string `json:"codes,omitempty"`
-	Code      string   `json:"code,omitempty"`
 	Reference string   `json:"reference"`
 	VoucherID string   `json:"voucherId"`
 	RelatedID string   `json:"relatedId,omitempty"`
