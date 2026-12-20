@@ -11,7 +11,8 @@ import (
 // from sandbox, merchant and treasury transaction entry points.
 type ProductionVoucherStore struct {
 	Store
-	Keyring *VoucherKeyring
+	Keyring         *VoucherKeyring
+	MerchantManager *ProductionMerchantManager
 }
 
 func NewProductionVoucherStore(
