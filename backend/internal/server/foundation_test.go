@@ -58,7 +58,7 @@ func TestFoundation(t *testing.T) {
 	if err := db.QueryRow(ctx, "SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM identity_links)").Scan(&users, &links); err != nil || users != 4 || links != 5 {
 		t.Fatalf("unexpected seed counts: users=%d links=%d error=%v", users, links, err)
 	}
-	if _, err := db.Exec(ctx, "INSERT INTO brands VALUES ('sandbox', 'other'), ('production', 'fwd')"); err != nil {
+	if _, err := db.Exec(ctx, "INSERT INTO brands VALUES ('sandbox', 'other'), ('production', 'fwd') ON CONFLICT DO NOTHING"); err != nil {
 		t.Fatal(err)
 	}
 	for _, scope := range []identity.Scope{{Environment: "sandbox", Brand: "other"}, {Environment: "production", Brand: "fwd"}} {
