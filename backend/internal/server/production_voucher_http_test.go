@@ -165,9 +165,15 @@ func TestProductionVoucherHTTP(t *testing.T) {
 	status, first = call("POST", "/v1/vouchers/command", "http-split", split)
 	var children finance.VoucherResult
 	if status != 200 || json.Unmarshal(first, &children) != nil || len(children.Children) != 2 ||
-		children.Fee != "0.200000" || children.Net != "19.800000" {
+		len(children.Codes) != 2 || children.Fee != "0.200000" || children.Net != "19.800000" {
 		t.Fatalf("split allocation failed: status=%d", status)
 	}
+	status, repeated = call("POST", "/v1/vouchers/command", "http-split", split)
+	var splitReplay finance.VoucherResult
+	if status != 200 || json.Unmarshal(repeated, &splitReplay) != nil || len(splitReplay.Codes) != 0 || splitReplay.Reference != children.Reference {
+		t.Fatal("split replay exposed codes")
+	}
+
 	for i, id := range children.Children {
 		status, _ := call("POST", "/v1/vouchers/command", "child-"+id,
 			finance.VoucherCommand{Action: "redeem", VoucherID: id})

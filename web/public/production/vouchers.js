@@ -123,11 +123,13 @@ export function createVouchers({ request, language, onExpired }) {
             if (current !== epoch) return;
             if (result.status === 401) return onExpired();
             if (result.ok && result.data?.reference) {
-                if (typeof result.data.code === "string" && result.data.code.startsWith("FWD-")) {
-                    $("voucher-secret").textContent = result.data.code;
+                const codes = [result.data.code, ...(Array.isArray(result.data.codes) ? result.data.codes : [])]
+                    .filter(code => typeof code === "string" && code.startsWith("FWD-"));
+                if (codes.length) {
+                    $("voucher-secret").textContent = codes.join("\n");
                     $("voucher-secret-panel").hidden = false;
                 }
-                const codeLost = pending.input.action === "issue" && !result.data.code;
+                const codeLost = ["issue", "split"].includes(pending.input.action) && !codes.length;
                 pending = null; $("voucher-dialog").close(); $("voucher-form").reset();
                 $("voucher-status").textContent = t("done"); busy = false; await refresh();
                 if (codeLost && current === epoch) $("voucher-status").textContent = t("codeLost");
