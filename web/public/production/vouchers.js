@@ -7,16 +7,28 @@ export function createVouchers({ request, language, onExpired }) {
             confirm: "Confirm action", retry: "Recover result", cancel: "Cancel", unknown: "Outcome unknown. Recover using the same request.",
             failed: "Action rejected or unavailable.", done: "Action completed", loading: "Loading…", choose: "Select voucher",
             issue: "Issue", redeem: "Redeem", freeze: "Freeze", refund: "Expiry refund", split: "Split", claim: "Claim",
-            cancelVoucher: "Cancel issuance", amount: "Amount", currency: "Currency", code: "Voucher code", weights: "Split weights (e.g. 1,1)" },
+            cancelVoucher: "Cancel issuance", codeLost: "Issuance already completed. Code was shown once. Cancel and reissue if it was lost.", amount: "Amount", currency: "Currency", code: "Voucher code", weights: "Split weights (e.g. 1,1)" },
         fa: { title: "ووچرها", refresh: "به‌روزرسانی", empty: "ووچری موجود نیست", review: "بررسی عملیات",
             confirm: "تأیید عملیات", retry: "بازیابی نتیجه", cancel: "انصراف", unknown: "نتیجه نامشخص است. همین درخواست را بازیابی کنید.",
             failed: "عملیات رد شد یا در دسترس نیست.", done: "عملیات انجام شد", loading: "در حال دریافت…", choose: "انتخاب ووچر",
             issue: "صدور", redeem: "بازخرید", freeze: "انجماد", refund: "درخواست استرداد", split: "تقسیم", claim: "ادعا",
-            cancelVoucher: "لغو صدور", amount: "مبلغ", currency: "ارز", code: "کد ووچر", weights: "وزن‌ها (مثلاً 1,1)" }
+            cancelVoucher: "لغو صدور", codeLost: "صدور قبلاً انجام شده و کد فقط یک بار نمایش داده می‌شود. در صورت گم شدن، لغو و دوباره صادر کنید.", amount: "مبلغ", currency: "ارز", code: "کد ووچر", weights: "وزن‌ها (مثلاً 1,1)" }
     };
     const t = key => labels[language()][key];
     const actions = ["issue", "redeem", "freeze", "refund", "split", "claim", "cancel"];
     let inventory = [];
+    function fields() {
+        const action = $("voucher-action").value;
+        const show = (ids, visible) => ids.forEach(id => { $(id).hidden = !visible; });
+        show(["voucher-select-label", "voucher-select"], !["issue", "claim"].includes(action));
+        show(["voucher-amount-label", "voucher-amount", "voucher-currency-label", "voucher-currency"], action === "issue");
+        show(["voucher-code-label", "voucher-code"], action === "claim");
+        show(["voucher-weights-label", "voucher-weights"], action === "split");
+    }
+    function hideSecret() {
+        $("voucher-secret").textContent = "";
+        $("voucher-secret-panel").hidden = true;
+    }
     function render() {
         for (const [id, key] of Object.entries({ "voucher-title": "title", "voucher-refresh": "refresh",
             "voucher-review": "review", "voucher-dismiss": "cancel", "voucher-amount-label": "amount",
@@ -28,11 +40,13 @@ export function createVouchers({ request, language, onExpired }) {
             option.value = a; option.textContent = t(a === "cancel" ? "cancelVoucher" : a); return option;
         }));
         if (actions.includes(selected)) select.value = selected;
+        fields();
         $("voucher-confirm").textContent = t(pending?.submitted ? "retry" : "confirm");
         $("voucher-dismiss").hidden = Boolean(pending?.submitted);
         for (const id of ["voucher-review", "voucher-confirm", "voucher-dismiss", "voucher-refresh"]) $(id).disabled = busy;
     }
     function clear() {
+        hideSecret();
         epoch++; actor = ""; pending = null; busy = false; inventory = [];
         $("voucher-section").hidden = true; $("voucher-list").replaceChildren();
         $("voucher-select").replaceChildren(); $("voucher-form").reset();
@@ -63,6 +77,9 @@ export function createVouchers({ request, language, onExpired }) {
     }
     async function open(profile) { clear(); actor = profile.id; render(); await refresh(); }
     $("voucher-refresh").addEventListener("click", refresh);
+    $("voucher-action").addEventListener("change", fields);
+    $("voucher-secret-close").addEventListener("click", hideSecret);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) hideSecret(); });
     $("voucher-form").addEventListener("submit", event => {
         event.preventDefault();
         if (!actor || busy || pending) return;
@@ -106,8 +123,14 @@ export function createVouchers({ request, language, onExpired }) {
             if (current !== epoch) return;
             if (result.status === 401) return onExpired();
             if (result.ok && result.data?.reference) {
+                if (typeof result.data.code === "string" && result.data.code.startsWith("FWD-")) {
+                    $("voucher-secret").textContent = result.data.code;
+                    $("voucher-secret-panel").hidden = false;
+                }
+                const codeLost = pending.input.action === "issue" && !result.data.code;
                 pending = null; $("voucher-dialog").close(); $("voucher-form").reset();
                 $("voucher-status").textContent = t("done"); busy = false; await refresh();
+                if (codeLost && current === epoch) $("voucher-status").textContent = t("codeLost");
             } else if ([400,403,404,409,422,429].includes(result.status)) {
                 pending = null; $("voucher-dialog").close(); $("voucher-status").textContent = t("failed");
             } else $("voucher-message").textContent = t("unknown");

@@ -191,7 +191,7 @@ BEGIN
     -- still has read access to the voucher rows. The runtime never gets it.
     SET CONSTRAINTS public.voucher_liability_on_voucher, public.voucher_liability_on_control, public.journal_commit_guard IMMEDIATE;
     SET CONSTRAINTS public.voucher_liability_on_voucher, public.voucher_liability_on_control, public.journal_commit_guard DEFERRED;
-    RETURN outcome;
+    RETURN outcome||jsonb_build_object('newlyIssued',true);
 END;
 $$;
 

@@ -112,11 +112,12 @@ func TestProductionVoucherHTTP(t *testing.T) {
 		t.Fatalf("issuance status=%d", status)
 	}
 	status, repeated := call("POST", "/v1/vouchers/command", "http-issue", issue)
-	if status != 200 || !bytes.Equal(first, repeated) {
-		t.Fatal("issuance retry differed")
+	var issued, replay finance.VoucherResult
+	if status != 200 || json.Unmarshal(repeated, &replay) != nil || replay.Code != "" {
+		t.Fatal("issuance replay exposed code")
 	}
-	var issued finance.VoucherResult
-	if err := json.Unmarshal(first, &issued); err != nil || issued.VoucherID == "" {
+
+	if err := json.Unmarshal(first, &issued); err != nil || issued.VoucherID == "" || issued.Code == "" || replay.VoucherID != issued.VoucherID || replay.Reference != issued.Reference {
 		t.Fatal("invalid issuance receipt")
 	}
 	status, listed := call("GET", "/v1/vouchers", "", finance.VoucherCommand{})

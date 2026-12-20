@@ -38,7 +38,7 @@ BEGIN
         'standard',30,1,material,envelope,'FWD-••••-1234','TR-00000011-001-01-00001');
     retry := public.issue_wallet_voucher(token,'issue-test','USD',10000000,
         'standard',30,2,sha256(material),envelope,'FWD-••••-1235','TR-00000011-001-01-00002');
-    IF issued IS DISTINCT FROM retry OR issued->>'net'<>'10.000000' THEN
+    IF (issued-'newlyIssued') IS DISTINCT FROM retry OR issued->>'net'<>'10.000000' THEN
         RAISE EXCEPTION 'Idempotency or receipt mismatch';
     END IF;
     BEGIN

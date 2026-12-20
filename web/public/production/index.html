@@ -127,6 +127,11 @@
                         <button id="voucher-review" type="submit">Review action</button>
                     </form>
                     <p id="voucher-status" role="status" aria-live="polite"></p>
+                    <div id="voucher-secret-panel" class="section" hidden>
+                        <p id="voucher-secret-label">Voucher code. Copy it now and store it securely.</p>
+                        <output id="voucher-secret" dir="ltr"></output>
+                        <button id="voucher-secret-close" class="secondary" type="button">Hide code</button>
+                    </div>
                     <dialog id="voucher-dialog" aria-labelledby="voucher-confirm">
                         <p id="voucher-summary"></p><p id="voucher-message" role="status"></p>
                         <button id="voucher-confirm" type="button">Confirm action</button>
