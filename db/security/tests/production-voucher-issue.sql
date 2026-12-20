@@ -218,4 +218,44 @@ BEGIN
     THEN RAISE EXCEPTION 'Refund liability conservation failure'; END IF;
 END;
 $$;
+-- A runtime identity cannot impersonate the expiry worker.
+SET LOCAL ROLE fwd_runtime;
+DO $$
+BEGIN
+    BEGIN
+        PERFORM public.expire_next_wallet_voucher();
+        RAISE EXCEPTION 'Runtime unexpectedly authorized to classify expiry';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+END;
+$$;
+RESET ROLE;
+SET LOCAL ROLE fwd_voucher_expiry_worker;
+DO $$
+DECLARE result jsonb;
+BEGIN
+    result := public.expire_next_wallet_voucher();
+    IF result->>'status'<>'unclaimed' OR result->>'voucherId'<>'40000000-0000-4000-8000-000000000013' THEN
+        RAISE EXCEPTION 'Unclaimed classification mismatch';
+    END IF;
+    IF public.expire_next_wallet_voucher() IS NOT NULL THEN
+        RAISE EXCEPTION 'Expiry worker changed a timely pending refund';
+    END IF;
+    BEGIN
+        UPDATE public.vouchers SET state='refunded';
+        RAISE EXCEPTION 'Expiry worker unexpectedly authorized for direct writes';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+END;
+$$;
+RESET ROLE;
+SET CONSTRAINTS ALL IMMEDIATE;
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM public.vouchers WHERE state='unclaimed')<>1
+       OR (SELECT count(*) FROM public.vouchers WHERE state='expired')<>1
+       OR (SELECT balance FROM public.ledger_accounts WHERE purpose='voucher' AND currency='USD')<>10000000
+    THEN RAISE EXCEPTION 'Expiry classification lost liability'; END IF;
+END;
+$$;
 ROLLBACK;
