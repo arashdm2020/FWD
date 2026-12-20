@@ -7,6 +7,28 @@ import (
 )
 
 func (api API) productionIRRRoutes(mux *http.ServeMux, store *finance.ProductionVoucherStore) {
+	mux.HandleFunc("POST /v1/treasury/payout-policy", func(w http.ResponseWriter, r *http.Request) {
+		session, err := r.Cookie(cookieName)
+		if err != nil {
+			failure(w, 401, "unauthenticated")
+			return
+		}
+		var input struct {
+			Version int    `json:"version"`
+			Stopped *bool  `json:"stopped"`
+			Reason  string `json:"reason"`
+		}
+		if !decodeFinancial(w, r, &input) {
+			return
+		}
+		if input.Stopped == nil {
+			failure(w, 422, "invalid_policy")
+			return
+		}
+		result, err := store.ChangePayoutPolicy(r.Context(), session.Value, input.Version, *input.Stopped, input.Reason)
+		voucherResponse(w, result, err)
+	})
+
 	mux.HandleFunc("POST /v1/treasury/reconciliation", func(w http.ResponseWriter, r *http.Request) {
 		session, err := r.Cookie(cookieName)
 		if err != nil {
