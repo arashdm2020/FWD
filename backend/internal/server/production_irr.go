@@ -30,13 +30,13 @@ func (api API) productionIRRRoutes(mux *http.ServeMux, store *finance.Production
 		}
 		var input struct {
 			Reference string `json:"reference"`
-			Media string `json:"media"`
-			Body []byte `json:"body"`
+			Media     string `json:"media"`
+			Body      []byte `json:"body"`
 		}
 		if !decodeFinancial(w, r, &input) {
 			return
 		}
 		err = store.SubmitIRRReceipt(r.Context(), session.Value, r.PathValue("order"), input.Reference, input.Media, input.Body)
-		financialResponse(w, 200, map[string]string{"status":"submitted"}, err)
+		financialResponse(w, 200, map[string]string{"status": "submitted"}, err)
 	})
 }

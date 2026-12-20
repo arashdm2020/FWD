@@ -74,4 +74,19 @@ BEGIN
  THEN RAISE EXCEPTION 'IRR/USD accounting conservation failed'; END IF;
 END;
 $$;
+SET LOCAL ROLE fwd_runtime;
+DO $$
+DECLARE a jsonb; b jsonb;
+BEGIN
+ a:=public.create_production_irr_order(repeat('G',43),'new-irr-order',80000000);
+ b:=public.create_production_irr_order(repeat('G',43),'new-irr-order',80000000);
+ IF a IS DISTINCT FROM b THEN RAISE EXCEPTION 'IRR order retry mismatch'; END IF;
+ BEGIN
+  PERFORM public.create_production_irr_order(repeat('G',43),'new-irr-order',90000000);
+  RAISE EXCEPTION 'Changed order accepted';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'idempotency_conflict' THEN RAISE; END IF; END;
+ PERFORM public.submit_production_irr_receipt(repeat('G',43),(a->>'id')::uuid,'TEST-RECEIPT','image/png',decode('89504e470d0a1a0a','hex'));
+END;
+$$;
+RESET ROLE;
 ROLLBACK;
