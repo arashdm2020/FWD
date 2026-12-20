@@ -116,7 +116,10 @@ export function createPayouts({request,verifyPayout}) {
                     $("payout-status").textContent="Status: "+result.data.status;
                     $("payout-accept").hidden=true;
                     if ((quote?.rateSource || body.rail==="bank")) {
-                        if (action==="confirm" && result.data.status==="reserved") sessionStorage.removeItem(storage());
+                        if (action==="confirm" && result.data.status==="reserved") {
+                            sessionStorage.removeItem(storage());quote=null;$("payout-details").hidden=true;
+                            $("payout-form").reset();updateRail();
+                        }
                         refreshBankRequests();
                     }
                     if (action==="cancel") {

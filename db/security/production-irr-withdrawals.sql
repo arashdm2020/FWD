@@ -214,6 +214,11 @@ BEGIN
  SELECT * INTO o FROM public.treasury_payouts WHERE (environment,brand_id,id)=('production','fwd',p_id)
  AND payout_network='bank' AND payout_asset='IRR' FOR UPDATE;
  IF NOT FOUND OR actor=o.buyer_id THEN RAISE EXCEPTION 'treasury_restricted' USING ERRCODE='P0001'; END IF;
+ PERFORM public.production_settlement_actor(p_token,'reviewer');
+ IF o.status='cancelled' AND NOT p_approve AND EXISTS (
+  SELECT 1 FROM public.production_irr_withdrawal_results WHERE (environment,brand_id,payout_id,observer,evidence_ref)=
+   ('production','fwd',p_id,actor,p_evidence) AND NOT confirmed AND bank_reference IS NULL)
+ THEN RETURN jsonb_build_object('id',p_id,'status','cancelled','approved',false); END IF;
  SELECT * INTO prior FROM public.production_irr_withdrawal_reviews WHERE (environment,brand_id,payout_id)=('production','fwd',p_id);
  IF FOUND THEN
   IF NOT p_approve OR (prior.reviewer,prior.evidence_ref) IS DISTINCT FROM (actor,p_evidence)
@@ -309,6 +314,7 @@ BEGIN
  WHERE (v.environment,v.brand_id,v.payout_id)=('production','fwd',p_id);
  IF o.id IS NULL OR o.executor IS NULL OR reviewer IS NULL OR actor IN (o.executor,reviewer,o.buyer_id)
  THEN RAISE EXCEPTION 'treasury_restricted' USING ERRCODE='P0001'; END IF;
+ PERFORM public.production_settlement_actor(p_token,'evidence');
  SELECT * INTO prior FROM public.production_irr_withdrawal_results WHERE (environment,brand_id,payout_id)=('production','fwd',p_id);
  IF FOUND THEN
   IF (prior.observer,prior.confirmed,prior.bank_reference,prior.evidence_ref) IS DISTINCT FROM (actor,p_confirm,p_bank_ref,p_evidence)

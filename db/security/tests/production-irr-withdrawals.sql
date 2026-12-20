@@ -150,4 +150,26 @@ DO $$ DECLARE q jsonb; BEGIN
  THEN RAISE EXCEPTION 'Foreign history exposed'; END IF;
 END $$;
 RESET ROLE;
+
+SET CONSTRAINTS ALL DEFERRED;
+SET LOCAL ROLE fwd_runtime;
+SELECT set_config('test.irr3',public.preview_production_irr_withdrawal(repeat('P',43),'reject-me',60000000,'IR641234567890123456789012')->>'id',true);
+RESET ROLE;
+INSERT INTO public.production_payout_stepups VALUES
+ ('production','fwd',sha256(convert_to(repeat('P',43),'UTF8')),'95000000-0000-4000-8000-000000000001',current_setting('test.irr3')::uuid,now()+interval '2 minutes',NULL);
+SET LOCAL ROLE fwd_runtime;
+SELECT public.progress_production_irr_withdrawal(repeat('P',43),current_setting('test.irr3')::uuid,true);
+RESET ROLE;
+SET LOCAL ROLE fwd_treasury_review_runtime;
+DO $$ DECLARE a jsonb; BEGIN
+ a:=public.review_production_irr_withdrawal(repeat('R',43),current_setting('test.irr3')::uuid,false,'rejection-proof');
+ IF a<>public.review_production_irr_withdrawal(repeat('R',43),current_setting('test.irr3')::uuid,false,'rejection-proof')
+ THEN RAISE EXCEPTION 'Rejection replay mismatch'; END IF;
+END $$;
+RESET ROLE;
+SET CONSTRAINTS ALL IMMEDIATE;
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM public.ledger_accounts WHERE owner_id='95000000-0000-4000-8000-000000000001' AND reserved<>0)
+ THEN RAISE EXCEPTION 'Rejection left funds reserved'; END IF;
+END $$;
 ROLLBACK;

@@ -59,7 +59,7 @@ dc run --rm --no-deps provision
 dc run --rm --no-deps preflight
 ```
 
-The installer requires a fresh database. Provision is a one-time transaction and refuses existing login roles. Do not rerun it after success. Store infrastructure credentials and all voucher key versions in encrypted recovery storage. Do not publish Compose config output or mount the owner credential into the API.
+These commands are for a fresh database. The separately documented pinned withdrawal upgrade requires the migration principal and an existing verified manifest. Provision is a one-time transaction and refuses existing login roles. Do not rerun it after success. Store infrastructure credentials and all voucher key versions in encrypted recovery storage. Do not publish Compose config output or mount the owner credential into the API.
 
 ## Authorize and route
 
