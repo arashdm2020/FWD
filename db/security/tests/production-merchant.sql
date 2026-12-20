@@ -15,6 +15,8 @@ INSERT INTO public.merchant_services (environment,brand_id,id,merchant_id,name,s
 INSERT INTO public.merchant_roles VALUES ('production','fwd','70000000-0000-4000-8000-000000000004','70000000-0000-4000-8000-000000000002','manager');
 INSERT INTO public.ledger_accounts (environment,brand_id,service_id,purpose,currency)
  VALUES ('production','fwd','70000000-0000-4000-8000-000000000004','merchant','USD');
+INSERT INTO public.merchant_destinations (environment,brand_id,service_id,consumer,key_version)
+VALUES ('production','fwd','70000000-0000-4000-8000-000000000004','endpoint:test',1);
 INSERT INTO public.merchant_policy VALUES ('production','fwd',1,150,370,20,5);
 INSERT INTO public.voucher_policies VALUES ('production','fwd',1,100,false,9,10,clock_timestamp()+interval '1 hour');
 SET CONSTRAINTS ALL IMMEDIATE;
@@ -95,6 +97,20 @@ BEGIN
     PERFORM public.create_production_merchant_order('fwd_live_'||repeat('B',43),'blocked','blocked-op','blocked-order','USD',10000000,'TR-00000030-001-01-00006');
     RAISE EXCEPTION 'Read-only scope allowed mutation';
  EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'merchant_scope_denied' THEN RAISE; END IF; END;
+END;
+$$;
+RESET ROLE;
+SET LOCAL ROLE fwd_merchant_delivery_worker;
+DO $$
+DECLARE lease jsonb; next_lease jsonb;
+BEGIN
+ lease:=public.lease_production_merchant_delivery();
+ IF lease IS NULL OR lease->>'lease' IS NULL OR lease->'event'->>'id' IS NULL THEN RAISE EXCEPTION 'Missing webhook lease'; END IF;
+ IF NOT public.finish_production_merchant_delivery((lease->>'lease')::uuid,false) THEN RAISE EXCEPTION 'Lease finish failed'; END IF;
+ IF public.finish_production_merchant_delivery((lease->>'lease')::uuid,true) THEN RAISE EXCEPTION 'Stale lease accepted'; END IF;
+ next_lease:=public.lease_production_merchant_delivery();
+ IF next_lease IS NULL OR NOT public.finish_production_merchant_delivery((next_lease->>'lease')::uuid,true)
+ THEN RAISE EXCEPTION 'Webhook acknowledgement failed'; END IF;
 END;
 $$;
 RESET ROLE;
