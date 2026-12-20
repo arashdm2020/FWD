@@ -47,6 +47,8 @@ func (s *ProductionVoucherStore) Command(ctx context.Context, token, key string,
 		return s.Issue(ctx, token, key, input)
 	case "redeem", "cancel":
 		return s.Dispose(ctx, token, key, input)
+	case "split":
+		return s.Split(ctx, token, key, input)
 	default:
 		return VoucherResult{}, ErrPolicy
 	}

@@ -81,11 +81,18 @@ sql <<'SQL'
 CREATE ROLE fwd_runtime NOLOGIN NOINHERIT;
 CREATE ROLE fwd_ledger_writer NOLOGIN NOINHERIT;
 SQL
-for contract in ledger-privileges transfer-authorization transfer-policy transfer-executor execute-wallet-transfer production-preview voucher-runtime-boundary production-voucher-issue production-voucher-disposition production-voucher-read; do
+for contract in ledger-privileges transfer-authorization transfer-policy transfer-executor execute-wallet-transfer production-preview voucher-runtime-boundary production-voucher-issue production-voucher-disposition production-voucher-read production-voucher-split; do
     sql < "db/security/$contract.sql"
 done
 sql < db/security/tests/transfer-executor.sql
 sql < db/security/tests/production-voucher-issue.sql
+
+echo '=== Restricted production voucher HTTP and concurrency acceptance ==='
+docker exec "$pg" createdb -U fwd_test -T production_acceptance fwd_voucher_http_test
+docker run --rm --network "$network" \
+    --mount "type=bind,src=$root,dst=/src,readonly" -w /src \
+    -e FWD_PRODUCTION_VOUCHER_TEST_DATABASE_URL=postgres://fwd_test:disposable-only@db:5432/fwd_voucher_http_test?sslmode=disable \
+    golang:1.25.5-bookworm go test -count=1 -v -run '^TestProductionVoucherHTTP$' ./backend/internal/server
 
 echo '=== Disposable backup and restore ==='
 docker exec "$pg" pg_dump -U fwd_test -Fc production_acceptance > "$temp/backup.dump"
