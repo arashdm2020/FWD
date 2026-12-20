@@ -9,6 +9,7 @@ export function createNotifications({request, language}) {
     }
     function clear() {
         epoch++; active = false; items = []; busy = false;
+        $("telegram-notification-toggle").hidden=true; telegramBusy=false;
         $("notification-section").hidden = true; $("notification-list").replaceChildren();
         $("notification-status").textContent = "";
     }
@@ -50,6 +51,21 @@ export function createNotifications({request, language}) {
         finally { if (current === epoch) busy = false; }
     }
     $("notification-refresh").onclick = refresh;
-    function open() { clear(); active = true; $("notification-section").hidden = false; renderLanguage(); refresh(); }
+    let telegramEnabled=false,telegramBusy=false;
+    async function telegramPreference(change) {
+        const current=epoch,button=$("telegram-notification-toggle");
+        if (telegramBusy) return;
+        telegramBusy=true;button.disabled=true;
+        try {
+            const res=await request("/v1/notifications/telegram",change===undefined?{}:{method:"POST",
+                headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled:change})});
+            if (current!==epoch || !res.ok) return;
+            telegramEnabled=res.data.enabled;button.hidden=!res.data.available;
+            button.textContent=telegramEnabled?label("Disable Telegram alerts","خاموش کردن اعلان تلگرام"):label("Enable Telegram alerts","فعال کردن اعلان تلگرام");
+        } catch {if (current===epoch) $("notification-status").textContent=label("Preference unavailable.","تنظیمات در دسترس نیست.");}
+        finally {if (current===epoch) {telegramBusy=false;button.disabled=false;}}
+    }
+    $("telegram-notification-toggle").onclick=()=>telegramPreference(!telegramEnabled);
+    function open() { clear(); active = true; $("notification-section").hidden = false; renderLanguage(); refresh(); telegramPreference(); }
     return {open, clear, renderLanguage};
 }

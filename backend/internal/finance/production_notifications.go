@@ -22,3 +22,12 @@ func (s *ProductionVoucherStore) ReadNotification(ctx context.Context, token, id
 	_, err := s.DB.Exec(ctx, `SELECT public.mark_production_notification_read($1::text,$2::uuid)`, pgx.QueryExecModeExec, token, id)
 	return productionTransferError(err)
 }
+
+func (s *ProductionVoucherStore) TelegramNotificationPreference(ctx context.Context, token string, enabled *bool) (json.RawMessage, error) {
+	if s == nil || s.Environment != "production" || s.Brand != "fwd" || s.DB == nil {
+		return nil, ErrPolicy
+	}
+	var raw []byte
+	err := s.DB.QueryRow(ctx, `SELECT public.production_telegram_preference($1::text,$2::boolean)`, pgx.QueryExecModeExec, token, enabled).Scan(&raw)
+	return json.RawMessage(raw), productionTransferError(err)
+}

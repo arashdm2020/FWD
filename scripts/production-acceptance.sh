@@ -98,6 +98,7 @@ sql < db/security/tests/production-crypto-review.sql
 sql < db/security/tests/production-kyc.sql
 sql < db/security/tests/production-wallet-payouts.sql
 sql < db/security/tests/production-wallet-payout-review.sql
+sql < db/security/tests/production-telegram-delivery.sql
 sql < db/security/tests/production-merchant-settlements.sql
 sql < db/security/tests/production-merchant-settlement-review.sql
 
