@@ -18,6 +18,7 @@ type Config struct {
 	ProductionFinancialRelease bool
 	Environment                string
 	FixtureAuth                bool
+	PrivateReadOnly            bool
 	Origin                     string
 	Addr                       string
 	DatabaseURL                string
@@ -42,7 +43,12 @@ func loadConfig(preflight, release bool) (Config, error) {
 	if err != nil {
 		return Config{}, errors.New("invalid FWD_FIXTURE_AUTH")
 	}
+	privateReadOnly, err := strconv.ParseBool(setting("FWD_PRIVATE_READ_ONLY", "false"))
+	if err != nil {
+		return Config{}, errors.New("invalid FWD_PRIVATE_READ_ONLY")
+	}
 	config := Config{
+		PrivateReadOnly:   privateReadOnly,
 		Environment:       setting("FWD_ENV", "sandbox"),
 		FixtureAuth:       fixture,
 		Origin:            setting("FWD_ORIGIN", "http://localhost:8080"),
@@ -86,6 +92,9 @@ func loadConfig(preflight, release bool) (Config, error) {
 }
 
 func (c Config) validate() error {
+	if c.PrivateReadOnly && c.Environment != "sandbox" {
+		return errors.New("private read-only mode requires sandbox")
+	}
 	switch c.Environment {
 	case "production":
 		if c.FixtureAuth {

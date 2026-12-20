@@ -101,10 +101,12 @@ func run() error {
 		}
 	}
 
-	workerDone := make(chan struct{})
-	workerCtx, stopWorker := context.WithCancel(ctx)
-	go func() { defer close(workerDone); runVoucherSchedule(workerCtx, vouchers) }()
-	defer func() { stopWorker(); <-workerDone }()
+	if !config.PrivateReadOnly {
+		workerDone := make(chan struct{})
+		workerCtx, stopWorker := context.WithCancel(ctx)
+		go func() { defer close(workerDone); runVoucherSchedule(workerCtx, vouchers) }()
+		defer func() { stopWorker(); <-workerDone }()
+	}
 	listener, err := net.Listen("tcp", config.Addr)
 	if err != nil {
 		return errors.New("cannot open API listener")

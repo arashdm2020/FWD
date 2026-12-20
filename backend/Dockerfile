@@ -1,5 +1,6 @@
 FROM golang:1.25.5-alpine AS build
 WORKDIR /src
+ENV GOFLAGS=-buildvcs=false
 COPY go.mod go.sum ./
 RUN go mod download
 COPY backend ./backend

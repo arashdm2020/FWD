@@ -6,8 +6,10 @@ services:
       POSTGRES_DB: fwd
       POSTGRES_USER: fwd
       POSTGRES_PASSWORD: ${FWD_PRIVATE_DB_PASSWORD:?set private database password}
+      FWD_PRIVATE_READER_PASSWORD: ${FWD_PRIVATE_READER_PASSWORD:?set private reader password}
     volumes:
       - postgres:/var/lib/postgresql/data
+      - ./deploy/private-reader.sql:/docker-entrypoint-initdb.d/10-reader.sql:ro
     networks: [database]
     healthcheck:
       test: [CMD-SHELL, "pg_isready -U fwd -d fwd"]
@@ -18,9 +20,9 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     command: [migrate]
-    environment: &sandbox
+    environment:
       FWD_ENV: sandbox
-      FWD_FIXTURE_AUTH: "true"
+      FWD_FIXTURE_AUTH: "false"
       FWD_ORIGIN: http://localhost:18080
       FWD_ADDR: 0.0.0.0:8081
       FWD_DISABLE_PAYOUT_DISPATCH: "true"
@@ -36,7 +38,15 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    environment: *sandbox
+    environment:
+      FWD_ENV: sandbox
+      FWD_FIXTURE_AUTH: "false"
+      FWD_PRIVATE_READ_ONLY: "true"
+      FWD_ORIGIN: http://localhost:18080
+      FWD_ADDR: 0.0.0.0:8081
+      FWD_DISABLE_PAYOUT_DISPATCH: "true"
+      FWD_VOUCHER_KEY_FILE: /var/lib/fwd/keys/sandbox.key
+      DATABASE_URL: postgres://fwd_private_reader:${FWD_PRIVATE_READER_PASSWORD:?set private reader password}@postgres:5432/fwd?sslmode=disable
     volumes:
       - keys:/var/lib/fwd/keys
     networks: [database, application]
@@ -59,6 +69,7 @@ networks:
   database:
     internal: true
   application:
+    internal: true
 volumes:
   postgres:
   keys:

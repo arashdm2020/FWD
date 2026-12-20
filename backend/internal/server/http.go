@@ -155,6 +155,10 @@ func buildHandlerWithServices(config Config, db *pgxpool.Pool, vouchers finance.
 		w.Header().Set("X-Request-ID", requestID)
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if config.PrivateReadOnly && !privateReadOnlyAllows(r.Method, r.URL.Path) {
+			failure(w, 403, "private_read_only")
+			return
+		}
 		origin := r.Header.Get("Origin")
 		// Only bearer-authenticated merchant commands bypass browser Origin checks.
 		serverToServer := r.URL.Path == "/v1/merchant/orders" ||
@@ -270,4 +274,10 @@ func write(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(value)
+}
+
+// Private deployments expose only operational probes and metadata.
+func privateReadOnlyAllows(method, path string) bool {
+	return (method == http.MethodGet || method == http.MethodHead) &&
+		(path == "/healthz" || path == "/readyz" || path == "/v1/meta")
 }

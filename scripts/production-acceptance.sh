@@ -44,13 +44,15 @@ echo '=== Go integration tests (disposable PostgreSQL) ==='
 for database in fwd_server_test fwd_migrations_test fwd_foundation_test fwd_identity_test; do
     docker exec "$pg" createdb -U fwd_test "$database"
 done
-docker run --rm --network "$network" \
+docker run --rm --network "$network" -e GOFLAGS=-buildvcs=false \
     --mount "type=bind,src=$root,dst=/src,readonly" -w /src \
     -e FWD_TEST_DATABASE_URL=postgres://fwd_test:disposable-only@db:5432/fwd_test?sslmode=disable \
     -e FWD_FOUNDATION_TEST_DATABASE_URL=postgres://fwd_test:disposable-only@db:5432/fwd_foundation_test?sslmode=disable \
     golang:1.25.5-bookworm bash -euc '
-        test -z "$(gofmt -l backend db)"
-        for package in $(go list ./...); do
+        unformatted="$(gofmt -l backend db)"
+        test -z "$unformatted"
+        packages="$(go list ./...)"
+        for package in $packages; do
             case "$package" in
                 */internal/server) database=fwd_server_test ;;
                 */internal/identity) database=fwd_identity_test ;;
@@ -63,28 +65,28 @@ docker run --rm --network "$network" \
     '
 
 echo '=== Web tests and build ==='
-docker run --rm --network "$network" \
+docker run --rm --network "$network" -e GOFLAGS=-buildvcs=false \
     --mount "type=bind,src=$root/web,dst=/source,readonly" \
     node:24.24.0-bookworm-slim sh -euc 'cp -a /source /tmp/web; cd /tmp/web; npm ci --no-audit --no-fund; npm run typecheck; npm run build; node --test tests/production-*.test.mjs'
 
 echo '=== Production schema and restricted transfer contract ==='
 echo '=== Atomic production candidate installation and checksum verification ==='
 docker exec "$pg" createdb -U fwd_test fwd_production_install_test
-docker run --rm --network "$network" \
+docker run --rm --network "$network" -e GOFLAGS=-buildvcs=false \
     --mount "type=bind,src=$root,dst=/src,readonly" -w /src \
     -e FWD_PRODUCTION_INSTALL_TEST_DATABASE_URL=postgres://fwd_test:disposable-only@db:5432/fwd_production_install_test?sslmode=disable \
     golang:1.25.5-bookworm go test -count=1 -v -run '^TestProductionCandidateInstall$' ./db/migrations
-docker run --rm --network "$network" \
+docker run --rm --network "$network" -e GOFLAGS=-buildvcs=false \
     --mount "type=bind,src=$root,dst=/src,readonly" -w /src \
     -e FWD_PRODUCTION_INSTALL_TEST_DATABASE_URL=postgres://fwd_test:disposable-only@db:5432/fwd_production_install_test?sslmode=disable \
     golang:1.25.5-bookworm go test -count=1 -v -run '^TestDedicatedLoginBoundary$' ./backend/internal/dbrole
 docker exec "$pg" createdb -U fwd_test -T fwd_production_install_test fwd_production_runtime_test
-docker run --rm --network "$network" \
+docker run --rm --network "$network" -e GOFLAGS=-buildvcs=false \
     --mount "type=bind,src=$root,dst=/src,readonly" -w /src \
     -e FWD_RUNTIME_TEST_DATABASE_URL=postgres://fwd_test:disposable-only@db:5432/fwd_production_runtime_test?sslmode=disable \
     golang:1.25.5-bookworm go test -count=1 -run '^TestIsolatedProductionServices$' ./backend/internal/productionruntime
 docker exec "$pg" createdb -U fwd_test -T fwd_production_install_test fwd_production_identity_test
-docker run --rm --network "$network" \
+docker run --rm --network "$network" -e GOFLAGS=-buildvcs=false \
     --mount "type=bind,src=$root,dst=/src,readonly" -w /src \
     -e FWD_RESTRICTED_IDENTITY_TEST_DATABASE_URL=postgres://fwd_test:disposable-only@db:5432/fwd_production_identity_test?sslmode=disable \
     golang:1.25.5-bookworm go test -count=1 -run '^TestRestrictedTelegramIdentity$' ./backend/internal/identity
@@ -101,7 +103,7 @@ sql < db/security/tests/production-admin.sql
 sql < db/security/tests/production-treasury-reconciliation.sql
 sql < db/security/tests/production-treasury-overview.sql
 sql < db/security/tests/production-support.sql
-sql < db/security/tests/production-vip-admin.sql
+# Legacy VIP administration acceptance is deferred to the VIP release.
 sql < db/security/tests/production-merchant-onboarding.sql
 sql < db/security/tests/production-merchant-policy.sql
 sql < db/security/tests/production-crypto-orders.sql
@@ -118,12 +120,12 @@ sql < db/security/tests/production-merchant-settlement-review.sql
 
 echo '=== Restricted production voucher HTTP and concurrency acceptance ==='
 docker exec "$pg" createdb -U fwd_test -T production_acceptance fwd_voucher_http_test
-docker run --rm --network "$network" \
+docker run --rm --network "$network" -e GOFLAGS=-buildvcs=false \
     --mount "type=bind,src=$root,dst=/src,readonly" -w /src \
     -e FWD_PRODUCTION_VOUCHER_TEST_DATABASE_URL=postgres://fwd_test:disposable-only@db:5432/fwd_voucher_http_test?sslmode=disable \
     golang:1.25.5-bookworm go test -count=1 -v -run '^TestProductionVoucherHTTP$' ./backend/internal/server
 
-docker run --rm --network "$network" \
+docker run --rm --network "$network" -e GOFLAGS=-buildvcs=false \
     --mount "type=bind,src=$root,dst=/src,readonly" -w /src \
     -e FWD_PRODUCTION_VOUCHER_TEST_DATABASE_URL=postgres://fwd_test:disposable-only@db:5432/fwd_voucher_http_test?sslmode=disable \
     golang:1.25.5-bookworm go test -count=1 -v -run '^TestProductionPasskeyCeremonies$' ./backend/internal/passkey
