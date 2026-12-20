@@ -78,6 +78,7 @@ func buildHandlerWithProductionVouchers(config Config, db *pgxpool.Pool, voucher
 			api.productionVoucherRoutes(mux, productionVouchers)
 			api.productionMerchantRoutes(mux, productionVouchers)
 			api.productionIRRRoutes(mux, productionVouchers)
+			api.productionAdminRoutes(mux, productionVouchers)
 		}
 	}
 
