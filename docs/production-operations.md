@@ -2,6 +2,10 @@
 
 This deployment uses a fresh dedicated database. It does not upgrade or replace an existing ledger. Use the existing incremental migration and reconciliation process if a production database already exists. The API and workers require the signed, expiring release authorization. No production service is enabled by initialization.
 
+## Release restriction
+
+The wallet payout executor currently supports TRON/USDT. The IRR contract supports deposits, and does not implement wallet IRR withdrawals. The requested full scope therefore remains blocked. Do not sign or enable a full-scope release until an independently reviewed IRR withdrawal executor and its concurrency, liquidity, step-up, evidence and recovery tests are implemented. The signed gate verifies authorization bytes and evidence digests, not the truth of the underlying operational evidence.
+
 ## Prerequisites and external inputs
 
 - A tested commit and successful acceptance workflow, Docker Compose v2, OpenSSL, age, a dedicated host directory and sufficient disk space.
