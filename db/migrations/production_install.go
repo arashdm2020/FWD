@@ -27,7 +27,7 @@ var productionContracts = []string{
 	"production-irr-orders", "production-merchant-orders", "production-merchant-checkout",
 	"production-merchant-reads", "production-merchant-delivery", "production-merchant-refunds",
 	"production-treasury-reconciliation", "production-treasury-policy", "production-treasury-overview",
-	"production-wallet-reads", "production-admin", "production-support", "production-notifications", "production-telegram-delivery", "production-identity-runtime", "production-runtime-readiness", "production-vip-admin", "production-merchant-onboarding", "production-merchant-credentials", "production-merchant-policy", "production-crypto-orders", "production-crypto-review", "production-kyc", "production-wallet-payouts", "production-merchant-settlements", "production-merchant-settlement-review", "production-wallet-payout-review", "production-treasury-intake-risk", "production-financial-policy-admin", "production-standard-release",
+	"production-wallet-reads", "production-admin", "production-support", "production-notifications", "production-telegram-delivery", "production-identity-runtime", "production-runtime-readiness", "production-vip-admin", "production-merchant-onboarding", "production-merchant-credentials", "production-merchant-policy", "production-crypto-orders", "production-crypto-review", "production-kyc", "production-wallet-payouts", "production-merchant-settlements", "production-merchant-settlement-review", "production-wallet-payout-review", "production-treasury-intake-risk", "production-financial-policy-admin", "production-standard-release", "production-irr-withdrawals",
 }
 
 type installItem struct {
@@ -108,7 +108,11 @@ func InstallProductionCandidate(ctx context.Context, db *pgxpool.Pool) error {
 	if err = tx.QueryRow(ctx, "SELECT count(*) FROM public.production_installations").Scan(&count); err != nil {
 		return err
 	}
-	if count != 0 && count != len(items) {
+	// Only the explicitly supported append-only IRR withdrawal upgrade may
+	// extend the previous pinned installation. Every preceding checksum is
+	// verified below before the new contract executes in this transaction.
+	upgrade := count == len(items)-1 && items[len(items)-1].name == "security/production-irr-withdrawals.sql"
+	if count != 0 && count != len(items) && !upgrade {
 		return fmt.Errorf("production installation manifest mismatch")
 	}
 	if count == 0 {
@@ -147,7 +151,7 @@ func InstallProductionCandidate(ctx context.Context, db *pgxpool.Pool) error {
 			return fmt.Errorf("%s: %w", item.name, e)
 		}
 		sum := sha256.Sum256(raw)
-		if count != 0 {
+		if i < count {
 			var matches bool
 			e = tx.QueryRow(ctx, "SELECT name=$2 AND sha256=$3 FROM public.production_installations WHERE position=$1", i+1, item.name, sum[:]).Scan(&matches)
 			if e != nil || !matches {

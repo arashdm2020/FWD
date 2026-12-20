@@ -2,9 +2,13 @@
 
 This deployment uses a fresh dedicated database. It does not upgrade or replace an existing ledger. Use the existing incremental migration and reconciliation process if a production database already exists. The API and workers require the signed, expiring release authorization. No production service is enabled by initialization.
 
-## Release restriction
+## Manual IRR wallet withdrawals
 
-The wallet payout executor currently supports TRON/USDT. The IRR contract supports deposits, and does not implement wallet IRR withdrawals. The requested full scope therefore remains blocked. Do not sign or enable a full-scope release until an independently reviewed IRR withdrawal executor and its concurrency, liquidity, step-up, evidence and recovery tests are implemented. The signed gate verifies authorization bytes and evidence digests, not the truth of the underlying operational evidence.
+IRR withdrawals require a separately approved `production_irr_withdrawal_routes` version with an IRR/bank custody account and FX clearing account, the approved IRR per USD rate, validity window, limit and approval reference. No route or opening balance is seeded. Reconcile real bank liquidity into the native ledger before enabling a route. The existing payout stop policy also applies. Provision versions using the controlled offline operator process.
+
+The customer reviews the 1.75% withdrawal fee and IRR amount, completes passkey step-up, and reserves USD. A treasury reviewer verifies beneficiary ownership and approves or rejects. A distinct executor records a dispatch intent before making the bank transfer outside FWD. A third, independent evidence operator records the bank reference and verifies payment or definitive non-payment. Never repeat an external transfer after an existing intent. Uncertain outcomes remain reserved until reconciled. A customer may cancel only before dispatch. Reference and evidence records are immutable.
+
+The installer permits only the explicitly pinned append-only withdrawal contract on the immediately preceding verified manifest. Back up and reconcile first, stop services and workers, install using the migration principal, verify the new manifest and rerun acceptance. The old release signature does not authorize the new build or manifest. Obtain a fresh independent signature before restarting. The signed gate verifies evidence digests, not the truth of the underlying operational evidence.
 
 ## Prerequisites and external inputs
 

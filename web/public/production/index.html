@@ -150,7 +150,9 @@
                     <h2>Wallet withdrawal</h2>
                     <form id="payout-form">
                         <label for="payout-amount">Total debit in USD</label><input id="payout-amount" inputmode="decimal" required maxlength="20">
-                        <label for="payout-destination">TRON destination address</label><input id="payout-destination" autocomplete="off" spellcheck="false" required maxlength="34">
+                        <label for="payout-rail">Withdrawal method</label>
+                        <select id="payout-rail"><option value="bank">Manual IRR bank withdrawal</option><option value="tron">TRON / USDT</option></select>
+                        <label for="payout-destination" id="payout-destination-label">Beneficiary IBAN</label><input id="payout-destination" autocomplete="off" spellcheck="false" required maxlength="34">
                         <button type="submit">Review withdrawal quote</button>
                     </form>
                     <div id="payout-details" hidden>
@@ -159,6 +161,9 @@
                         <button id="payout-release" type="button" class="secondary">Cancel request</button>
                     </div>
                     <p id="payout-status" role="status" aria-live="polite"></p>
+                    <h3>IRR withdrawal requests</h3>
+                    <button id="irr-withdrawals-refresh" type="button" class="secondary">Refresh requests</button>
+                    <div id="irr-withdrawals-list"></div>
                     <dialog id="payout-dialog" aria-label="Review withdrawal">
                         <p id="payout-dialog-summary"></p>
                         <button id="payout-confirm" type="button">Confirm</button>
@@ -212,7 +217,7 @@
                     <button id="kyc-cancel" class="secondary" type="button">Cancel</button>
                 </dialog>
                 <section id="wallet-payout-review" class="section" hidden>
-                    <h2>TRON payout operations</h2>
+                    <h2>Wallet payout operations</h2>
                     <button id="wallet-review-refresh" class="secondary" type="button">Refresh queue</button>
                     <div id="wallet-review-items"></div>
                     <p id="wallet-review-status" role="status" aria-live="polite"></p>

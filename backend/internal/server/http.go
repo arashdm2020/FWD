@@ -117,6 +117,7 @@ func buildHandlerWithServices(config Config, db *pgxpool.Pool, vouchers finance.
 			api.productionIRRRoutes(mux, productionVouchers)
 			api.productionCryptoRoutes(mux, productionVouchers)
 			api.productionWalletPayoutRoutes(mux, productionVouchers)
+			api.productionIRRWithdrawalRoutes(mux, productionVouchers)
 			api.productionWalletPayoutReviewRoutes(mux, productionVouchers)
 			api.productionMerchantSettlementRoutes(mux, productionVouchers)
 			api.productionCryptoReviewRoutes(mux, productionVouchers)

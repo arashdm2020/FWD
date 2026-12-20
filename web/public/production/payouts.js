@@ -14,7 +14,8 @@ export function createPayouts({request,verifyPayout}) {
     const storage=()=>"fwd.payout.pending."+actor;
     function clear() {
         epoch++;actor="";pending=null;quote=null;busy=false;
-        $("payout-section").hidden=true;$("payout-details").hidden=true;$("payout-form").reset();
+        $("payout-section").hidden=true;$("payout-details").hidden=true;$("payout-form").reset();updateRail();
+        $("irr-withdrawals-list").replaceChildren();
         $("payout-summary").textContent="";$("payout-status").textContent="";
         if ($("payout-dialog").open) $("payout-dialog").close();
     }
@@ -23,20 +24,55 @@ export function createPayouts({request,verifyPayout}) {
         pending={action,body,submitted:false};$("payout-dialog-summary").textContent=summary;
         $("payout-cancel").hidden=false;$("payout-dialog").showModal();
     }
+    async function refreshBankRequests() {
+        const current=epoch;
+        try {
+            const r=await request("/v1/wallet/irr-withdrawals");
+            if (current!==epoch || !r.ok || !Array.isArray(r.data?.items)) return;
+            $("irr-withdrawals-list").replaceChildren(...r.data.items.map(item=>{
+                const card=document.createElement("article");card.className="transaction";
+                const label=document.createElement("p");label.textContent=[item.id,item.status,display(item.grossUnits)+" USD",item.rial+" IRR"].join(" · ");card.append(label);
+                if (item.canCancel) {
+                    const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent="Cancel request";
+                    b.onclick=()=>dialog("cancel",{id:item.id,rail:"bank"},"Cancel this IRR withdrawal?");card.append(b);
+                }
+                return card;
+            }));
+        } catch { if (current===epoch) $("payout-status").textContent="Withdrawal history unavailable."; }
+    }
+    $("irr-withdrawals-refresh").onclick=refreshBankRequests;
     function open(profile) {
-        clear();actor=profile.id;$("payout-section").hidden=false;
+        clear();actor=profile.id;$("payout-section").hidden=false;refreshBankRequests();
         try {
             const saved=JSON.parse(sessionStorage.getItem(storage())||"null");
-            if (saved && units(saved.amount) && typeof saved.destination==="string" && /^[a-zA-Z0-9-]{36}$/.test(saved.key)) {
+            if (saved && saved.rail==="bank" && units(saved.amount) && /^[a-zA-Z0-9-]{36}$/.test(saved.key)) {
+                $("payout-rail").value="bank";updateRail();$("payout-amount").value=saved.amount;
+                $("payout-status").textContent="Re-enter the beneficiary IBAN to recover the same request.";
+            } else if (saved && units(saved.amount) && typeof saved.destination==="string" && /^[a-zA-Z0-9-]{36}$/.test(saved.key)) {
                 dialog("preview",saved,"Recover existing withdrawal quote");pending.submitted=true;$("payout-cancel").hidden=true;
             }
         } catch { $("payout-status").textContent="Request recovery unavailable."; }
     }
+    function updateRail() {
+        const bank=$("payout-rail").value==="bank";
+        $("payout-destination-label").textContent=bank?"Beneficiary IBAN":"TRON destination address";
+        $("payout-destination").maxLength=bank?26:34;
+    }
+    $("payout-rail").onchange=()=>{$("payout-destination").value="";updateRail();};
     $("payout-form").onsubmit=e=>{
         e.preventDefault();if (!actor || quote) return;
         const amount=$("payout-amount").value.trim(),destination=$("payout-destination").value.trim();
-        if (!units(amount) || !/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(destination)) return;
-        dialog("preview",{amount,destination,key:crypto.randomUUID()},"Quote withdrawal · "+amount+" USD · "+destination);
+        const rail=$("payout-rail").value;
+        if (!units(amount) || !(rail==="bank"?/^IR[0-9]{24}$/.test(destination):/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(destination))) return;
+        let key=crypto.randomUUID();
+        try {
+            const saved=JSON.parse(sessionStorage.getItem(storage())||"null");
+            if (rail==="bank" && saved?.rail==="bank") {
+                if (saved.amount!==amount) { $("payout-status").textContent="Recover the previous bank request first.";return; }
+                key=saved.key;
+            }
+        } catch { $("payout-status").textContent="Request recovery unavailable.";return; }
+        dialog("preview",{amount,destination,rail,key},"Quote withdrawal · "+amount+" USD · "+destination);
     };
     $("payout-accept").onclick=()=>quote && dialog("confirm",{id:quote.id},"Reserve "+display(quote.grossUnits)+" USD");
     $("payout-release").onclick=()=>quote && dialog("cancel",{id:quote.id},"Cancel withdrawal request");
@@ -52,10 +88,14 @@ export function createPayouts({request,verifyPayout}) {
         try {
             let path,headers={"Content-Type":"application/json"},payload;
             if (action==="preview") {
-                sessionStorage.setItem(storage(),JSON.stringify(body));
-                path="/v1/treasury/payouts/preview";headers["Idempotency-Key"]=body.key;
-                payload={amount:body.amount,destination:body.destination};
-            } else { path="/v1/treasury/payouts/"+body.id+"/"+action;payload={}; }
+                const bank=body.rail==="bank";
+                sessionStorage.setItem(storage(),JSON.stringify(bank?{rail:"bank",amount:body.amount,key:body.key}:body));
+                path=bank?"/v1/treasury/irr-withdrawals/preview":"/v1/treasury/payouts/preview";
+                headers["Idempotency-Key"]=body.key;
+                payload=bank?{amount:body.amount,iban:body.destination}:{amount:body.amount,destination:body.destination};
+            } else {
+                path=(body.rail==="bank" || quote?.rateSource?"/v1/treasury/irr-withdrawals/":"/v1/treasury/payouts/")+body.id+"/"+action;payload={};
+            }
             if (action==="confirm" && !await verifyPayout(body.id)) {
                 pending=null;$("payout-dialog").close();$("payout-status").textContent="Passkey verification required.";return;
             }
@@ -66,7 +106,8 @@ export function createPayouts({request,verifyPayout}) {
                 if (action==="preview") {
                     quote=result.data;$("payout-details").hidden=false;
                     $("payout-summary").textContent=["Total "+display(quote.grossUnits)+" USD","Fee "+display(quote.feeUnits)+" USD",
-                        "Network fee cap "+display(quote.networkFeeUnits)+" USD","Destination "+quote.destination,
+                        ...(quote.rateSource?["Rate "+quote.rate+" IRR/USD ("+quote.rateSource+")","Receive "+quote.rial+" IRR"]:
+                        ["Network fee cap "+display(quote.networkFeeUnits)+" USD"]),"Destination "+quote.destination,
                         "Expires "+new Date(quote.expiresAt).toLocaleString()].join(" · ");
                     $("payout-accept").hidden=quote.status!=="preview";
                     $("payout-release").hidden=!["preview","reserved"].includes(quote.status);
@@ -74,6 +115,10 @@ export function createPayouts({request,verifyPayout}) {
                 } else {
                     $("payout-status").textContent="Status: "+result.data.status;
                     $("payout-accept").hidden=true;
+                    if ((quote?.rateSource || body.rail==="bank")) {
+                        if (action==="confirm" && result.data.status==="reserved") sessionStorage.removeItem(storage());
+                        refreshBankRequests();
+                    }
                     if (action==="cancel") {
                         quote=null;$("payout-details").hidden=true;sessionStorage.removeItem(storage());
                     }

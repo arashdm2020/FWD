@@ -18,10 +18,13 @@ export function createWalletPayoutReview({request}) {
     async function refresh() {
         const current=epoch;
         try {
-            const r=await request("/v1/treasury/wallet-payouts");
-            if (current!==epoch || !r.ok || !Array.isArray(r.data?.items)) return;
+            const [r,bank]=await Promise.all([request("/v1/treasury/wallet-payouts"),request("/v1/treasury/irr-withdrawals")]);
+            if (current!==epoch) return;
+            const tronItems=r.ok && Array.isArray(r.data?.items)?r.data.items:[];
+            const bankItems=bank.ok && Array.isArray(bank.data?.items)?bank.data.items:[];
+            if (!r.ok && !bank.ok) return;
             $("wallet-payout-review").hidden=false;
-            $("wallet-review-items").replaceChildren(...r.data.items.map(item=>{
+            const cards=tronItems.map(item=>{
                 const card=document.createElement("article");card.className="transaction";
                 const label=document.createElement("p");label.textContent=[item.id,item.status,item.contract,
                     item.nativeAmount+" native units",item.destination,"Source "+item.source,"Gas cap "+item.maxNativeFee].join(" · ");card.append(label);
@@ -48,7 +51,42 @@ export function createWalletPayoutReview({request}) {
                     }
                 }
                 return card;
-            }));
+            });
+            for (const item of bankItems) {
+                const card=document.createElement("article");card.className="transaction";
+                const label=document.createElement("p");
+                label.textContent=["IRR withdrawal",item.id,item.status,item.rial+" IRR","IBAN "+item.destination].join(" · ");card.append(label);
+                const base="/v1/treasury/irr-withdrawals/"+item.id;
+                if (item.canReview) {
+                    const evidence=field(card,"Beneficiary verification reference","[A-Za-z0-9._:-]{1,100}");
+                    for (const confirmed of [true,false]) {
+                        const b=document.createElement("button");b.type="button";b.className="secondary";
+                        b.textContent=confirmed?"Approve verified beneficiary":"Reject request";
+                        b.onclick=()=>{if (/^[A-Za-z0-9._:-]{1,100}$/.test(evidence.value))
+                            confirm(base+"/review",{confirmed,evidence:evidence.value},b.textContent+" · "+item.id);};card.append(b);
+                    }
+                }
+                if (item.canBegin) {
+                    const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent="Record bank dispatch intent";
+                    b.onclick=()=>confirm(base+"/begin",{},"Record intent? Send the exact amount to the verified IBAN once outside FWD.");card.append(b);
+                }
+                if (item.canDecide) {
+                    const reference=field(card,"Verified bank transaction reference","[A-Z0-9._:-]{1,100}");
+                    const evidence=field(card,"Independent bank evidence reference","[A-Za-z0-9._:-]{1,100}");
+                    for (const confirmed of [true,false]) {
+                        const b=document.createElement("button");b.type="button";b.className="secondary";
+                        b.textContent=confirmed?"Confirm verified payment":"Confirm definitive non-payment";
+                        b.onclick=()=>{
+                            if ((confirmed && !/^[A-Z0-9._:-]{1,100}$/.test(reference.value)) ||
+                                !/^[A-Za-z0-9._:-]{1,100}$/.test(evidence.value)) return;
+                            confirm(base+"/decide",{confirmed,bankReference:confirmed?reference.value:"",evidence:evidence.value},
+                                b.textContent+" · "+item.id);
+                        };card.append(b);
+                    }
+                }
+                cards.push(card);
+            }
+            $("wallet-review-items").replaceChildren(...cards);
         } catch {if (current===epoch) $("wallet-review-status").textContent="Queue unavailable.";}
     }
     function cancel() {if (busy || pending?.submitted) return;pending=null;$("wallet-review-dialog").close();}
