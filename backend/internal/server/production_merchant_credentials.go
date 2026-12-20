@@ -7,6 +7,15 @@ import (
 )
 
 func (api API) productionMerchantCredentialRoutes(mux *http.ServeMux, store *finance.ProductionVoucherStore) {
+	mux.HandleFunc("GET /v1/account/merchant-services", func(w http.ResponseWriter, r *http.Request) {
+		session, err := r.Cookie(cookieName)
+		if err != nil {
+			failure(w, 401, "unauthenticated")
+			return
+		}
+		result, err := store.MerchantManager.Services(r.Context(), session.Value)
+		voucherResponse(w, result, err)
+	})
 	mux.HandleFunc("GET /v1/merchant/services/{service}/credentials", func(w http.ResponseWriter, r *http.Request) {
 		session, err := r.Cookie(cookieName)
 		if err != nil {

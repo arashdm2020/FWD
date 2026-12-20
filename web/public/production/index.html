@@ -146,6 +146,32 @@
                         <button id="irr-cancel" class="secondary" type="button">Cancel</button>
                     </dialog>
                 </section>
+                <section id="merchant-credentials" class="section" hidden>
+                    <h2>Merchant credentials</h2>
+                    <label for="merchant-service">Service</label><select id="merchant-service"></select>
+                    <div id="merchant-credential-list"></div>
+                    <form id="merchant-credential-form">
+                        <label for="credential-label">Credential label</label><input id="credential-label" maxlength="100" required>
+                        <label for="credential-permissions">Permissions</label>
+                        <select id="credential-permissions" multiple required>
+                            <option value="read">Read</option><option value="orders">Orders</option>
+                            <option value="redeem">Redeem</option><option value="issue">Issue</option>
+                            <option value="withdraw">Withdraw</option><option value="refund">Refund</option><option value="batch">Batch</option>
+                        </select>
+                        <button type="submit">Review credential creation</button>
+                    </form>
+                    <p id="credential-status" role="status" aria-live="polite"></p>
+                    <div id="credential-secret-panel" class="section" hidden>
+                        <p>Copy this credential securely now. It cannot be shown again.</p>
+                        <output id="credential-secret" dir="ltr"></output>
+                        <button id="credential-hide" type="button" class="secondary">Hide credential</button>
+                    </div>
+                    <dialog id="credential-dialog" aria-label="Review credential action">
+                        <p id="credential-summary"></p>
+                        <button id="credential-confirm" type="button">Confirm</button>
+                        <button id="credential-cancel" class="secondary" type="button">Cancel</button>
+                    </dialog>
+                </section>
                 <section id="admin-section" class="section" hidden>
                     <h2>Operations</h2>
                     <p id="admin-health" role="status"></p>

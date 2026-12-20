@@ -1,3 +1,4 @@
+import { createMerchantCredentials } from "./merchant-credentials.js";
 "use strict";
 
 import { createWallet } from "./wallet.js";
@@ -154,6 +155,7 @@ function showProfile(profile) {
     wallet.open(profile);
     vouchers.open(profile);
     admin.open(profile);
+    merchantCredentials.open();
     irr.open(profile);
     support.open(profile);
     notifications.open();
@@ -307,6 +309,7 @@ $("logout").addEventListener("click", async () => {
         wallet.clear();
         vouchers.clear();
         admin.clear();
+    merchantCredentials.clear();
         irr.clear();
         support.clear();
         notifications.clear();
@@ -335,6 +338,7 @@ const wallet = createWallet({request, language: () => language, onExpired: () =>
     wallet.clear();
     vouchers.clear();
         admin.clear();
+    merchantCredentials.clear();
         irr.clear();
         support.clear();
         notifications.clear();
@@ -345,6 +349,7 @@ const wallet = createWallet({request, language: () => language, onExpired: () =>
 }});
 
 const admin = createAdmin({request});
+const merchantCredentials = createMerchantCredentials({request});
 const irr = createIRR({request});
 const support = createSupport({request, language: () => language});
 const notifications = createNotifications({request, language: () => language});
@@ -352,6 +357,7 @@ const vouchers = createVouchers({request, language: () => language, onExpired: (
     wallet.clear();
     vouchers.clear();
         admin.clear();
+    merchantCredentials.clear();
         irr.clear();
         support.clear();
         notifications.clear();

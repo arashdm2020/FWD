@@ -4,6 +4,7 @@ INSERT INTO public.users (environment,brand_id,id,username,display_name) VALUES
  ('production','fwd','70000000-0000-4000-8000-000000000001','merchantbuyer','Customer'),
  ('production','fwd','70000000-0000-4000-8000-000000000002','merchantmanager','Manager');
 INSERT INTO public.wallets (environment,brand_id,user_id) VALUES ('production','fwd','70000000-0000-4000-8000-000000000001');
+INSERT INTO public.wallets(environment,brand_id,user_id,verified) VALUES ('production','fwd','70000000-0000-4000-8000-000000000002',true);
 INSERT INTO public.ledger_accounts (environment,brand_id,owner_id,purpose,currency,balance)
 VALUES ('production','fwd','70000000-0000-4000-8000-000000000001','wallet','USD',100000000);
 INSERT INTO public.sessions (environment,brand_id,digest,user_id,expires_at) VALUES
@@ -25,8 +26,8 @@ SET LOCAL ROLE fwd_merchant_management_runtime;
 DO $$
 DECLARE credential uuid;
 BEGIN
- credential:=public.change_production_merchant_credential(repeat('L',43),'70000000-0000-4000-8000-000000000004','create',NULL,
-  sha256(convert_to('fwd-production-merchant:fwd_live_'||repeat('A',43),'UTF8')),'disposable',ARRAY['orders','redeem','read','refund']);
+ credential:=(public.manage_production_merchant_credential(repeat('L',43),'70000000-0000-4000-8000-000000000004','70000000-0000-4000-8000-000000000021','create',NULL,
+  sha256(convert_to('fwd-production-merchant:fwd_live_'||repeat('A',43),'UTF8')),'disposable',ARRAY['orders','redeem','read','refund'])->>'id')::uuid;
  IF credential IS NULL THEN RAISE EXCEPTION 'Credential not provisioned'; END IF;
 END;
 $$;
@@ -133,7 +134,7 @@ END;
 $$;
 SELECT id AS old_merchant_credential FROM public.merchant_credentials WHERE environment='production' LIMIT 1 \gset
 SET LOCAL ROLE fwd_merchant_management_runtime;
-SELECT public.change_production_merchant_credential(repeat('L',43),'70000000-0000-4000-8000-000000000004','rotate',
+SELECT public.manage_production_merchant_credential(repeat('L',43),'70000000-0000-4000-8000-000000000004','70000000-0000-4000-8000-000000000022','rotate',
  :'old_merchant_credential',sha256(convert_to('fwd-production-merchant:fwd_live_'||repeat('B',43),'UTF8')),'rotated',ARRAY['read']);
 RESET ROLE;
 SET LOCAL ROLE fwd_runtime;

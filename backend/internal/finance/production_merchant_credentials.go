@@ -148,3 +148,12 @@ func merchantManagementError(err error) error {
 	}
 	return adminError(err)
 }
+
+func (m *ProductionMerchantManager) Services(ctx context.Context, session string) (json.RawMessage, error) {
+	if m == nil || m.db == nil {
+		return nil, ErrPolicy
+	}
+	var raw []byte
+	err := m.db.QueryRow(ctx, `SELECT public.list_production_merchant_services($1::text)`, pgx.QueryExecModeExec, session).Scan(&raw)
+	return json.RawMessage(raw), merchantManagementError(err)
+}

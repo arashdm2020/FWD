@@ -20,7 +20,8 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'unauthenticated' USING ERRCODE='28000'; END IF;
  IF NOT EXISTS (SELECT 1 FROM public.merchant_services s JOIN public.merchant_roles r
  ON (r.environment,r.brand_id,r.service_id)=(s.environment,s.brand_id,s.id)
- WHERE (s.environment,s.brand_id,s.id,r.user_id,r.role)=('production','fwd',p_service,actor,'manager') AND s.enabled)
+ WHERE (s.environment,s.brand_id,s.id,r.user_id,r.role)=('production','fwd',p_service,actor,'manager') AND s.enabled
+ AND EXISTS (SELECT 1 FROM public.wallets w WHERE (w.environment,w.brand_id,w.user_id)=('production','fwd',actor) AND w.enabled AND w.verified AND NOT w.admin_risk_blocked))
  THEN RAISE EXCEPTION 'merchant_scope_denied' USING ERRCODE='P0001'; END IF;
  RETURN actor;
 END;
@@ -59,14 +60,31 @@ BEGIN
  WHERE (environment,brand_id,service_id)=('production','fwd',p_service) ORDER BY created_at DESC,id LIMIT 100) x);
 END;
 $$;
+CREATE FUNCTION public.list_production_merchant_services(p_session text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+DECLARE actor uuid;
+BEGIN
+ IF p_session IS NULL OR p_session !~ '^[A-Za-z0-9_-]{43}$' THEN RAISE EXCEPTION 'unauthenticated' USING ERRCODE='28000'; END IF;
+ SELECT user_id INTO actor FROM public.sessions WHERE environment='production' AND brand_id='fwd'
+ AND digest=sha256(convert_to(p_session,'UTF8')) AND expires_at>clock_timestamp();
+ IF NOT FOUND THEN RAISE EXCEPTION 'unauthenticated' USING ERRCODE='28000'; END IF;
+ RETURN (SELECT coalesce(jsonb_agg(jsonb_build_object('id',s.id,'name',s.name) ORDER BY s.name,s.id),'[]'::jsonb)
+ FROM public.merchant_services s JOIN public.merchant_roles r ON
+ (r.environment,r.brand_id,r.service_id)=(s.environment,s.brand_id,s.id)
+ WHERE (s.environment,s.brand_id,r.user_id,r.role)=('production','fwd',actor,'manager') AND s.enabled
+ AND EXISTS (SELECT 1 FROM public.wallets w WHERE (w.environment,w.brand_id,w.user_id)=('production','fwd',actor) AND w.enabled AND w.verified AND NOT w.admin_risk_blocked));
+END;
+$$;
 REVOKE ALL ON FUNCTION public.production_merchant_manager(text,uuid),
  public.manage_production_merchant_credential(text,uuid,uuid,text,uuid,bytea,text,text[]),
- public.read_production_merchant_credentials(text,uuid) FROM PUBLIC,fwd_runtime;
+ public.read_production_merchant_credentials(text,uuid),public.list_production_merchant_services(text) FROM PUBLIC,fwd_runtime;
 GRANT CREATE ON SCHEMA public TO fwd_merchant_executor;
+ALTER FUNCTION public.list_production_merchant_services(text) OWNER TO fwd_merchant_executor;
 ALTER FUNCTION public.production_merchant_manager(text,uuid) OWNER TO fwd_merchant_executor;
 ALTER FUNCTION public.manage_production_merchant_credential(text,uuid,uuid,text,uuid,bytea,text,text[]) OWNER TO fwd_merchant_executor;
 ALTER FUNCTION public.read_production_merchant_credentials(text,uuid) OWNER TO fwd_merchant_executor;
 REVOKE CREATE ON SCHEMA public FROM fwd_merchant_executor;
+REVOKE EXECUTE ON FUNCTION public.change_production_merchant_credential(text,uuid,text,uuid,bytea,text,text[]) FROM fwd_merchant_management_runtime;
 GRANT EXECUTE ON FUNCTION public.manage_production_merchant_credential(text,uuid,uuid,text,uuid,bytea,text,text[]),
- public.read_production_merchant_credentials(text,uuid) TO fwd_merchant_management_runtime;
+ public.read_production_merchant_credentials(text,uuid),public.list_production_merchant_services(text) TO fwd_merchant_management_runtime;
 COMMIT;
