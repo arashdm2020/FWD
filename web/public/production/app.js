@@ -1,3 +1,4 @@
+import { createCryptoReview } from "./crypto-review.js";
 import { createCryptoDeposits } from "./crypto-deposits.js";
 import { createMerchantCredentials } from "./merchant-credentials.js";
 "use strict";
@@ -159,6 +160,7 @@ function showProfile(profile) {
     merchantCredentials.open();
     irr.open(profile);
     cryptoDeposits.open(profile);
+    cryptoReview.open();
     support.open(profile);
     notifications.open();
 }
@@ -314,6 +316,7 @@ $("logout").addEventListener("click", async () => {
     merchantCredentials.clear();
         irr.clear();
     cryptoDeposits.clear();
+    cryptoReview.clear();
         support.clear();
         notifications.clear();
         signedOut = true;
@@ -344,6 +347,7 @@ const wallet = createWallet({request, language: () => language, onExpired: () =>
     merchantCredentials.clear();
         irr.clear();
     cryptoDeposits.clear();
+    cryptoReview.clear();
         support.clear();
         notifications.clear();
     authenticated = false;
@@ -356,6 +360,7 @@ const admin = createAdmin({request});
 const merchantCredentials = createMerchantCredentials({request});
 const irr = createIRR({request});
 const cryptoDeposits = createCryptoDeposits({request});
+const cryptoReview = createCryptoReview({request});
 const support = createSupport({request, language: () => language});
 const notifications = createNotifications({request, language: () => language});
 const vouchers = createVouchers({request, language: () => language, onExpired: () => {
@@ -365,6 +370,7 @@ const vouchers = createVouchers({request, language: () => language, onExpired: (
     merchantCredentials.clear();
         irr.clear();
     cryptoDeposits.clear();
+    cryptoReview.clear();
         support.clear();
         notifications.clear();
     authenticated = false;

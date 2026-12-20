@@ -43,6 +43,7 @@ func (s *ProductionTreasuryReview) Close() {
 	}
 }
 
+var cryptoProofPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,100}$`)
 var tronHexAddress = regexp.MustCompile(`^41[0-9a-f]{40}$`)
 
 func (s *ProductionTreasuryReview) Queue(ctx context.Context, token string) (json.RawMessage, error) {
@@ -61,7 +62,7 @@ func (s *ProductionTreasuryReview) Attest(ctx context.Context, token, txid strin
 		return ErrPolicy
 	}
 	if !tronHashPattern.MatchString(txid) || index < 0 || !tronHexAddress.MatchString(contract) ||
-		!tronHexAddress.MatchString(destination) || !nativeIntegerPattern.MatchString(amount) || blockTime.IsZero() || !keyPattern.MatchString(proof) {
+		!tronHexAddress.MatchString(destination) || !nativeIntegerPattern.MatchString(amount) || blockTime.IsZero() || !cryptoProofPattern.MatchString(proof) {
 		return ErrInvalid
 	}
 	_, err := s.db.Exec(ctx, `SELECT public.attest_production_crypto_event($1::text,$2::text,$3::integer,$4::text,$5::text,$6::text::numeric,$7::timestamptz,$8::text)`,

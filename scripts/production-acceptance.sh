@@ -65,7 +65,7 @@ docker run --rm --network "$network" \
 echo '=== Web tests and build ==='
 docker run --rm --network "$network" \
     --mount "type=bind,src=$root/web,dst=/source,readonly" \
-    node:24.24.0-bookworm-slim sh -euc 'cp -a /source /tmp/web; cd /tmp/web; npm ci --no-audit --no-fund; npm run typecheck; npm run build; node --test tests/production-wallet.test.mjs'
+    node:24.24.0-bookworm-slim sh -euc 'cp -a /source /tmp/web; cd /tmp/web; npm ci --no-audit --no-fund; npm run typecheck; npm run build; node --test tests/production-wallet.test.mjs tests/production-crypto.test.mjs'
 
 echo '=== Production schema and restricted transfer contract ==='
 echo '=== Atomic production candidate installation and checksum verification ==='

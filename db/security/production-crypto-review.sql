@@ -13,6 +13,16 @@ CREATE TRIGGER crypto_attestation_immutable BEFORE UPDATE OR DELETE ON public.pr
 GRANT SELECT,INSERT ON public.production_crypto_attestations,public.treasury_chain_events,public.treasury_crypto_reviews TO fwd_treasury_executor;
 GRANT SELECT ON public.treasury_treasury_roles TO fwd_treasury_executor;
 
+CREATE TABLE public.production_crypto_decision_audit (
+ environment text NOT NULL CHECK(environment='production'),brand_id text NOT NULL,order_id uuid NOT NULL,attempt integer NOT NULL,
+ reviewer uuid NOT NULL,approved boolean NOT NULL,reason text NOT NULL,recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(environment,brand_id,order_id,attempt),
+ FOREIGN KEY(environment,brand_id,order_id,attempt) REFERENCES public.treasury_crypto_reviews,
+ FOREIGN KEY(environment,brand_id,reviewer) REFERENCES public.users
+);
+CREATE TRIGGER crypto_decision_audit_immutable BEFORE UPDATE OR DELETE ON public.production_crypto_decision_audit
+ FOR EACH ROW EXECUTE FUNCTION public.immutable_financial_record();
+GRANT SELECT,INSERT ON public.production_crypto_decision_audit TO fwd_treasury_executor;
 CREATE FUNCTION public.attest_production_crypto_event(p_token text,p_txid text,p_index integer,p_contract text,
  p_destination text,p_amount numeric,p_block_time timestamptz,p_proof text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
@@ -74,7 +84,8 @@ BEGIN
  SELECT * INTO prior FROM public.treasury_crypto_reviews WHERE (environment,brand_id,order_id,attempt)=('production','fwd',p_order,c.attempt);
  IF FOUND THEN
   IF prior.reviewer_id<>actor OR (prior.journal_id IS NOT NULL)<>p_approve
-   OR (NOT p_approve AND prior.reason IS DISTINCT FROM btrim(p_reason))
+   OR NOT EXISTS (SELECT 1 FROM public.production_crypto_decision_audit WHERE
+    (environment,brand_id,order_id,attempt,reviewer,approved,reason)=('production','fwd',p_order,c.attempt,actor,p_approve,btrim(p_reason)))
    OR (p_approve AND prior.event_index IS DISTINCT FROM p_index)
   THEN RAISE EXCEPTION 'idempotency_conflict' USING ERRCODE='P0001'; END IF;
   RETURN jsonb_build_object('orderId',p_order,'status',CASE WHEN p_approve THEN 'credited' ELSE 'rejected' END,'journalId',prior.journal_id);
@@ -82,6 +93,8 @@ BEGIN
  IF NOT p_approve THEN
   INSERT INTO public.treasury_crypto_reviews(environment,brand_id,order_id,reviewer_id,reviewed_at,reason,attempt)
   VALUES ('production','fwd',p_order,actor,clock_timestamp(),btrim(p_reason),c.attempt);
+  INSERT INTO public.production_crypto_decision_audit(environment,brand_id,order_id,attempt,reviewer,approved,reason)
+  VALUES ('production','fwd',p_order,c.attempt,actor,false,btrim(p_reason));
   RETURN jsonb_build_object('orderId',p_order,'status','rejected');
  END IF;
  SELECT * INTO e FROM public.treasury_chain_events WHERE (environment,brand_id,network,txid,event_index)=('production','fwd','TRON',c.txid,p_index);
@@ -119,6 +132,8 @@ BEGIN
  ('production','fwd',nj,2,clearing,o.asset_contract,'TRON',6,'credit',o.native_amount);
  INSERT INTO public.treasury_crypto_reviews(environment,brand_id,order_id,reviewer_id,reviewed_at,network,txid,event_index,journal_id,attempt)
  VALUES ('production','fwd',p_order,actor,clock_timestamp(),'TRON',c.txid,p_index,lj,c.attempt);
+ INSERT INTO public.production_crypto_decision_audit(environment,brand_id,order_id,attempt,reviewer,approved,reason)
+ VALUES ('production','fwd',p_order,c.attempt,actor,true,btrim(p_reason));
  INSERT INTO public.financial_outbox(environment,brand_id,journal_id,event_type,payload)
  VALUES ('production','fwd',lj,'deposit.credited',jsonb_build_object('orderId',p_order,'reference',p_reference));
  SET CONSTRAINTS public.treasury_native_journal_balanced,public.treasury_native_entry_balanced,public.journal_commit_guard IMMEDIATE;
@@ -136,12 +151,14 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'unauthenticated' USING ERRCODE='28000'; END IF;
  IF NOT EXISTS (SELECT 1 FROM public.treasury_treasury_roles WHERE (environment,brand_id,user_id)=('production','fwd',actor)
  AND role IN ('evidence','reviewer')) THEN RAISE EXCEPTION 'treasury_restricted' USING ERRCODE='P0001'; END IF;
- RETURN (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.quoted_at DESC),'[]'::jsonb) FROM
+ RETURN jsonb_build_object('canAttest',EXISTS(SELECT 1 FROM public.treasury_treasury_roles WHERE (environment,brand_id,user_id,role)=('production','fwd',actor,'evidence')),
+ 'canReview',EXISTS(SELECT 1 FROM public.treasury_treasury_roles WHERE (environment,brand_id,user_id,role)=('production','fwd',actor,'reviewer')),
+ 'items',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.quoted_at DESC),'[]'::jsonb) FROM
  (SELECT o.id,o.native_amount::text,o.usd::text,o.asset_contract,o.destination,o.quoted_at,o.expires_at,c.txid,c.attempt,
    r.reviewed_at,r.reason,r.journal_id FROM public.treasury_crypto_orders o
  JOIN public.treasury_crypto_claims c ON (c.environment,c.brand_id,c.order_id)=(o.environment,o.brand_id,o.id)
  LEFT JOIN public.treasury_crypto_reviews r ON (r.environment,r.brand_id,r.order_id,r.attempt)=(c.environment,c.brand_id,c.order_id,c.attempt)
- WHERE o.environment='production' AND o.brand_id='fwd' ORDER BY o.quoted_at DESC LIMIT 100) x);
+ WHERE o.environment='production' AND o.brand_id='fwd' ORDER BY o.quoted_at DESC LIMIT 100) x));
 END;
 $$;
 REVOKE ALL ON FUNCTION public.read_production_crypto_review_queue(text) FROM PUBLIC,fwd_runtime;

@@ -168,6 +168,29 @@
                         <button id="crypto-cancel" class="secondary" type="button">Cancel</button>
                     </dialog>
                 </section>
+                <section id="crypto-review" class="section" hidden>
+                    <h2>Crypto deposit review</h2>
+                    <button id="crypto-review-refresh" class="secondary" type="button">Refresh queue</button>
+                    <div id="crypto-review-items"></div>
+                    <form id="crypto-attest-form" hidden>
+                        <h3>Record verified chain event</h3>
+                        <p>Verify the finalized transfer against a trusted TRON node before attesting.</p>
+                        <label for="attest-tx">Transaction ID</label><input id="attest-tx" pattern="[0-9a-f]{64}" required maxlength="64">
+                        <label for="attest-index">Event index</label><input id="attest-index" type="number" min="0" required>
+                        <label for="attest-contract">Contract hex</label><input id="attest-contract" pattern="41[0-9a-f]{40}" required>
+                        <label for="attest-destination">Destination hex</label><input id="attest-destination" pattern="41[0-9a-f]{40}" required>
+                        <label for="attest-amount">Native units</label><input id="attest-amount" pattern="[1-9][0-9]{0,29}" required>
+                        <label for="attest-time">Block time (RFC 3339 with timezone)</label><input id="attest-time" placeholder="2026-01-01T00:00:00Z" required>
+                        <label for="attest-proof">Evidence reference</label><input id="attest-proof" pattern="[A-Za-z0-9._:-]{1,100}" required>
+                        <button type="submit">Review attestation</button>
+                    </form>
+                    <p id="crypto-review-status" role="status" aria-live="polite"></p>
+                    <dialog id="crypto-review-dialog" aria-label="Confirm treasury review">
+                        <p id="crypto-review-summary"></p>
+                        <button id="crypto-review-confirm" type="button">Confirm</button>
+                        <button id="crypto-review-cancel" class="secondary" type="button">Cancel</button>
+                    </dialog>
+                </section>
                 <section id="merchant-credentials" class="section" hidden>
                     <h2>Merchant credentials</h2>
                     <label for="merchant-service">Service</label><select id="merchant-service"></select>
