@@ -237,3 +237,18 @@ the previous financial policy. Standard and VIP transfer rates remain 1% and
 0.1%, and the split base remains 1%. Without a verified EUR quote the
 published policy supports USD only. No promotional campaign is enabled by
 this procedure. Review limits and FX validity before approval.
+
+## Identity review and evidence
+
+KYC submissions reference an independently controlled encrypted evidence store.
+Risk reviewers must verify the evidence and supply its stable, 32-byte keyed
+identity fingerprint as 64 lowercase hexadecimal characters when approving.
+The evidence system must derive the fingerprint from a canonical verified
+person identifier, consistently across document replacements and accounts.
+Do not use a raw document number, an unkeyed hash, or a browser-generated value.
+The application records the fingerprint and prevents reuse by another wallet,
+including after verification is revoked. Rejection must omit the fingerprint.
+Only authorized reviewers should access evidence references. Retain the identity
+binding under the applicable retention policy and coordinate key rotation with
+the evidence system to preserve duplicate detection. Keep approvals disabled
+until this evidence workflow and retention policy have been validated.
