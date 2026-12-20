@@ -60,7 +60,7 @@ export function createWallet({ request, language, onExpired }) {
         $("wallet-status").textContent = message ? t(message) : lastReceipt ? t("sent") + " · " + lastReceipt : "";
         $("confirm-status").textContent = confirmMessage ? t(confirmMessage) : "";
         $("balances").replaceChildren(...balances.map(b => {
-            const item = element("div", "", "balance-card");
+            const item = element("div", "", "balance-card currency-" + b.currency.toLowerCase());
             item.append(element("small", t("available") + " · " + b.currency),
                 element("strong", displayAmount(b.available)), element("small", t("reserved") + " · " + displayAmount(b.reserved)));
             return item;
