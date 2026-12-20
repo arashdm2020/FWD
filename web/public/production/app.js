@@ -6,6 +6,7 @@ import { createVouchers } from "./vouchers.js";
 import { createAdmin } from "./admin.js";
 import { createIRR } from "./irr.js";
 import { createSupport } from "./support.js";
+import { createNotifications } from "./notifications.js";
 
 const $ = id => document.getElementById(id);
 const telegram = window.Telegram?.WebApp;
@@ -97,6 +98,7 @@ function renderLanguage() {
     wallet.render();
     vouchers.render();
     support.renderLanguage();
+    notifications.renderLanguage();
 }
 
 function setBusy(value) {
@@ -154,6 +156,7 @@ function showProfile(profile) {
     admin.open(profile);
     irr.open(profile);
     support.open(profile);
+    notifications.open();
 }
 
 async function authenticate(username = "") {
@@ -306,6 +309,7 @@ $("logout").addEventListener("click", async () => {
         admin.clear();
         irr.clear();
         support.clear();
+        notifications.clear();
         signedOut = true;
         authenticated = false;
 
@@ -333,6 +337,7 @@ const wallet = createWallet({request, language: () => language, onExpired: () =>
         admin.clear();
         irr.clear();
         support.clear();
+        notifications.clear();
     authenticated = false;
     $("profile").hidden = true;
     status("expired");
@@ -342,12 +347,14 @@ const wallet = createWallet({request, language: () => language, onExpired: () =>
 const admin = createAdmin({request});
 const irr = createIRR({request});
 const support = createSupport({request, language: () => language});
+const notifications = createNotifications({request, language: () => language});
 const vouchers = createVouchers({request, language: () => language, onExpired: () => {
     wallet.clear();
     vouchers.clear();
         admin.clear();
         irr.clear();
         support.clear();
+        notifications.clear();
     authenticated = false;
     $("profile").hidden = true;
     status("expired");

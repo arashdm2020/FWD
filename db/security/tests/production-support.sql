@@ -26,6 +26,15 @@ BEGIN
  PERFORM public.write_production_support(repeat('B',43),'83000000-0000-4000-8000-000000000013',ticket,'staff_reply','Test response');
  PERFORM public.write_production_support(repeat('B',43),'83000000-0000-4000-8000-000000000014',ticket,'close','');
  IF public.read_production_support(repeat('A',43),false,ticket)->0->>'status'<>'closed' THEN RAISE EXCEPTION 'Close failed'; END IF;
+ result:=public.read_production_notifications(repeat('A',43));
+ IF jsonb_array_length(result)<>2 OR result->0->>'kind'<>'support' THEN RAISE EXCEPTION 'Notification missing'; END IF;
+ IF public.read_production_notifications(repeat('C',43))<>'[]'::jsonb THEN RAISE EXCEPTION 'Notification leaked'; END IF;
+ PERFORM public.mark_production_notification_read(repeat('A',43),(result->0->>'id')::uuid);
+ IF public.read_production_notifications(repeat('A',43))->0->>'read'<>'true' THEN RAISE EXCEPTION 'Read marker missing'; END IF;
+ BEGIN
+  PERFORM public.mark_production_notification_read(repeat('C',43),(result->0->>'id')::uuid);
+  RAISE EXCEPTION 'Foreign notification accepted';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'not_found' THEN RAISE; END IF; END;
  IF has_table_privilege(current_user,'public.production_support_events','INSERT') THEN RAISE EXCEPTION 'Direct write allowed'; END IF;
 END;
 $$;
