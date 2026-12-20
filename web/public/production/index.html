@@ -146,6 +146,25 @@
                         <button id="irr-cancel" class="secondary" type="button">Cancel</button>
                     </dialog>
                 </section>
+                <section id="payout-section" class="section" hidden>
+                    <h2>Wallet withdrawal</h2>
+                    <form id="payout-form">
+                        <label for="payout-amount">Total debit in USD</label><input id="payout-amount" inputmode="decimal" required maxlength="20">
+                        <label for="payout-destination">TRON destination address</label><input id="payout-destination" autocomplete="off" spellcheck="false" required maxlength="34">
+                        <button type="submit">Review withdrawal quote</button>
+                    </form>
+                    <div id="payout-details" hidden>
+                        <p id="payout-summary"></p>
+                        <button id="payout-accept" type="button">Confirm reservation</button>
+                        <button id="payout-release" type="button" class="secondary">Cancel request</button>
+                    </div>
+                    <p id="payout-status" role="status" aria-live="polite"></p>
+                    <dialog id="payout-dialog" aria-label="Review withdrawal">
+                        <p id="payout-dialog-summary"></p>
+                        <button id="payout-confirm" type="button">Confirm</button>
+                        <button id="payout-cancel" class="secondary" type="button">Cancel</button>
+                    </dialog>
+                </section>
                 <section id="crypto-section" class="section" hidden>
                     <h2>TRON USDT deposit</h2>
                     <form id="crypto-form">

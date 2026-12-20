@@ -83,8 +83,19 @@ func (s *ProductionTreasuryReview) Decide(ctx context.Context, token, order stri
 }
 func treasuryReviewError(err error) error {
 	var e *pgconn.PgError
-	if errors.As(err, &e) && e.Message == "treasury_restricted" {
-		return ErrRestricted
+	if errors.As(err, &e) {
+		switch e.Message {
+		case "payout_stepup_required":
+			return ErrStepUp
+		case "treasury_restricted":
+			return ErrRestricted
+		case "treasury_limit":
+			return ErrLimit
+		case "insufficient_liquidity":
+			return ErrFunds
+		case "invalid_evidence":
+			return ErrInvalid
+		}
 	}
 	return productionTransferError(err)
 }

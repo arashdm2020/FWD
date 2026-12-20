@@ -67,5 +67,17 @@ export function createPasskeys({ request, language }) {
     }
     $("passkey-register").addEventListener("click", () => run("register"));
     $("passkey-verify").addEventListener("click", () => run("verify"));
-    return {open, clear, render};
+    async function verifyPayout(id) {
+        if (!window.PublicKeyCredential || !navigator.credentials) return false;
+        try {
+            const base="/v1/passkeys/payout/"+encodeURIComponent(id);
+            const start=await request(base+"/begin",{method:"POST"});
+            if (!start.ok) return false;
+            const credential=await navigator.credentials.get({publicKey:options(start.data.options,false)});
+            if (!credential) return false;
+            const finish=await request(base+"/finish",{method:"POST",headers:{"Content-Type":"application/json","X-Passkey-Ceremony":start.data.id},body:JSON.stringify(serialize(credential))});
+            return finish.ok;
+        } catch { return false; }
+    }
+    return {open, clear, render, verifyPayout};
 }

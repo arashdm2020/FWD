@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"time"
 
 	"github.com/go-webauthn/webauthn/protocol"
@@ -123,9 +124,15 @@ func (s *Service) Status(ctx context.Context, token string) (bool, bool, error) 
 	return registered, enrollable, err
 }
 
+var payoutCeremony = regexp.MustCompile(`^payout:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+func validCeremony(c string) bool {
+	return c == "register" || c == "verify" || payoutCeremony.MatchString(c)
+}
+
 // Begin creates a short-lived, session-bound, single-use challenge.
 func (s *Service) Begin(ctx context.Context, token, ceremony string) (string, any, error) {
-	if ceremony != "register" && ceremony != "verify" {
+	if !validCeremony(ceremony) {
 		return "", nil, ErrDenied
 	}
 	tx, err := s.db.Begin(ctx)
@@ -180,10 +187,17 @@ func (s *Service) Begin(ctx context.Context, token, ceremony string) (string, an
 	return challenge, options, nil
 }
 
+func passkeyAuditAction(c string) string {
+	if c == "register" {
+		return "registered"
+	}
+	return "verified"
+}
+
 // Finish consumes the challenge before verification, including on failure.
 // A grant is written only after signature and user-verification checks succeed.
 func (s *Service) Finish(ctx context.Context, token, challenge, ceremony string, request *http.Request) error {
-	if ceremony != "register" && ceremony != "verify" {
+	if !validCeremony(ceremony) {
 		return ErrDenied
 	}
 	tx, err := s.db.Begin(ctx)
@@ -258,14 +272,20 @@ func (s *Service) Finish(ctx context.Context, token, challenge, ceremony string,
 		if _, _, err = session(ctx, tx, token); err != nil {
 			return ErrDenied
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO public.voucher_stepups VALUES ('production','fwd',$1,$2,clock_timestamp()+interval '2 minutes')
+		if payoutCeremony.MatchString(ceremony) {
+			_, err = tx.Exec(ctx, `INSERT INTO public.production_payout_stepups(environment,brand_id,session_digest,user_id,payout_id,expires_at)
+ VALUES ('production','fwd',$1,$2,$3::uuid,clock_timestamp()+interval '2 minutes')
+ ON CONFLICT(environment,brand_id,session_digest,payout_id) DO UPDATE SET expires_at=excluded.expires_at,consumed_at=NULL`, digest, id, ceremony[7:])
+		} else {
+			_, err = tx.Exec(ctx, `INSERT INTO public.voucher_stepups VALUES ('production','fwd',$1,$2,clock_timestamp()+interval '2 minutes')
    ON CONFLICT(environment,brand_id,session_digest) DO UPDATE SET user_id=excluded.user_id,expires_at=excluded.expires_at`, digest, id)
+		}
 		if err != nil {
 			return err
 		}
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO public.production_passkey_audit(environment,brand_id,user_id,action) VALUES ('production','fwd',$1,$2)`,
-		id, map[string]string{"register": "registered", "verify": "verified"}[ceremony])
+		id, passkeyAuditAction(ceremony))
 	if err != nil {
 		return err
 	}

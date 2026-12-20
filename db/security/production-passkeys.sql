@@ -21,11 +21,20 @@ CREATE TABLE public.production_passkey_credentials (
 CREATE TABLE public.production_passkey_challenges (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), environment text NOT NULL CHECK(environment='production'),
  brand_id text NOT NULL CHECK(brand_id='fwd'), session_digest bytea NOT NULL CHECK(octet_length(session_digest)=32),
- user_id uuid NOT NULL, ceremony text NOT NULL CHECK(ceremony IN ('register','verify')),
+ user_id uuid NOT NULL, ceremony text NOT NULL CHECK(ceremony IN ('register','verify') OR ceremony ~ '^payout:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'),
  data jsonb NOT NULL, expires_at timestamptz NOT NULL,
  FOREIGN KEY(environment,brand_id,session_digest) REFERENCES public.sessions(environment,brand_id,digest) ON DELETE CASCADE
 );
 CREATE INDEX ON public.production_passkey_challenges(expires_at);
+CREATE TABLE public.production_payout_stepups (
+ environment text NOT NULL CHECK(environment='production'), brand_id text NOT NULL CHECK(brand_id='fwd'),
+ session_digest bytea NOT NULL CHECK(octet_length(session_digest)=32), user_id uuid NOT NULL, payout_id uuid NOT NULL,
+ expires_at timestamptz NOT NULL, consumed_at timestamptz,
+ PRIMARY KEY(environment,brand_id,session_digest,payout_id),
+ FOREIGN KEY(environment,brand_id,session_digest) REFERENCES public.sessions(environment,brand_id,digest) ON DELETE CASCADE
+);
+REVOKE ALL ON public.production_payout_stepups FROM PUBLIC,fwd_runtime;
+GRANT INSERT,SELECT,UPDATE(expires_at,consumed_at) ON public.production_payout_stepups TO fwd_passkey_service;
 CREATE TABLE public.production_passkey_audit (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), environment text NOT NULL CHECK(environment='production'),
  brand_id text NOT NULL CHECK(brand_id='fwd'), user_id uuid NOT NULL,

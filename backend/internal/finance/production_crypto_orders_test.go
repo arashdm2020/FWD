@@ -13,3 +13,15 @@ func TestTronAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodeTronAddress(t *testing.T) {
+	got, err := decodeTronAddress("T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb")
+	if err != nil || got != "410000000000000000000000000000000000000000" {
+		t.Fatal("valid address rejected")
+	}
+	for _, v := range []string{"", "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwa", "410000000000000000000000000000000000000000"} {
+		if _, err := decodeTronAddress(v); err == nil {
+			t.Fatal("invalid address accepted")
+		}
+	}
+}

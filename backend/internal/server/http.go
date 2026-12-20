@@ -63,6 +63,7 @@ func buildHandlerWithProductionVouchers(config Config, db *pgxpool.Pool, voucher
 	mux.HandleFunc("GET /v1/me", api.profile)
 	if config.Environment == "production" && config.ProductionIdentityOnly && !config.FixtureAuth && len(passkeys) == 1 && passkeys[0] != nil {
 		passkeyRoutes(mux, passkeys[0])
+		payoutPasskeyRoutes(mux, passkeys[0])
 	}
 	if config.Environment == "sandbox" && config.FixtureAuth {
 		mux.HandleFunc("POST /v1/sandbox/sign-in/web", api.signIn("sandbox-web"))
@@ -87,6 +88,7 @@ func buildHandlerWithProductionVouchers(config Config, db *pgxpool.Pool, voucher
 			api.productionMerchantRoutes(mux, productionVouchers)
 			api.productionIRRRoutes(mux, productionVouchers)
 			api.productionCryptoRoutes(mux, productionVouchers)
+			api.productionWalletPayoutRoutes(mux, productionVouchers)
 			api.productionCryptoReviewRoutes(mux, productionVouchers)
 			api.productionKYCRoutes(mux, productionVouchers)
 			api.productionAdminRoutes(mux, productionVouchers)
