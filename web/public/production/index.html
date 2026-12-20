@@ -122,6 +122,10 @@
                         <label id="voucher-select-label" for="voucher-select">Select voucher</label><select id="voucher-select"></select>
                         <label id="voucher-amount-label" for="voucher-amount">Amount</label><input id="voucher-amount" inputmode="decimal">
                         <label id="voucher-currency-label" for="voucher-currency">Currency</label><select id="voucher-currency"><option>USD</option><option>EUR</option></select>
+                        <label id="voucher-recipient-label" for="voucher-recipient" hidden>Recipient username</label>
+                        <input id="voucher-recipient" autocomplete="off" maxlength="33" hidden>
+                        <label id="voucher-source-label" for="voucher-source" hidden>Fee source</label>
+                        <select id="voucher-source" hidden><option value="code">Voucher</option><option value="wallet">Wallet</option></select>
                         <label id="voucher-code-label" for="voucher-code">Voucher code</label><input id="voucher-code" autocomplete="off" spellcheck="false">
                         <label id="voucher-weights-label" for="voucher-weights">Split weights</label><input id="voucher-weights" inputmode="numeric">
                         <button id="voucher-review" type="submit">Review action</button>

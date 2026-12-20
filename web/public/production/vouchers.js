@@ -6,16 +6,16 @@ export function createVouchers({ request, language, onExpired }) {
         en: { title: "Vouchers", refresh: "Refresh vouchers", empty: "No vouchers", review: "Review action",
             confirm: "Confirm action", retry: "Recover result", cancel: "Cancel", unknown: "Outcome unknown. Recover using the same request.",
             failed: "Action rejected or unavailable.", done: "Action completed", loading: "Loading…", choose: "Select voucher",
-            issue: "Issue", redeem: "Redeem", freeze: "Freeze", refund: "Expiry refund", split: "Split", claim: "Claim",
+            send: "Transfer", recipient: "Recipient username", source: "Fee source", issue: "Issue", redeem: "Redeem", freeze: "Freeze", refund: "Expiry refund", split: "Split", claim: "Claim",
             cancelVoucher: "Cancel issuance", codeLost: "Issuance already completed. Code was shown once. Cancel and reissue if it was lost.", amount: "Amount", currency: "Currency", code: "Voucher code", weights: "Split weights (e.g. 1,1)" },
         fa: { title: "ووچرها", refresh: "به‌روزرسانی", empty: "ووچری موجود نیست", review: "بررسی عملیات",
             confirm: "تأیید عملیات", retry: "بازیابی نتیجه", cancel: "انصراف", unknown: "نتیجه نامشخص است. همین درخواست را بازیابی کنید.",
             failed: "عملیات رد شد یا در دسترس نیست.", done: "عملیات انجام شد", loading: "در حال دریافت…", choose: "انتخاب ووچر",
-            issue: "صدور", redeem: "بازخرید", freeze: "انجماد", refund: "درخواست استرداد", split: "تقسیم", claim: "ادعا",
+            send: "انتقال", recipient: "نام کاربری گیرنده", source: "منبع کارمزد", issue: "صدور", redeem: "بازخرید", freeze: "انجماد", refund: "درخواست استرداد", split: "تقسیم", claim: "ادعا",
             cancelVoucher: "لغو صدور", codeLost: "صدور قبلاً انجام شده و کد فقط یک بار نمایش داده می‌شود. در صورت گم شدن، لغو و دوباره صادر کنید.", amount: "مبلغ", currency: "ارز", code: "کد ووچر", weights: "وزن‌ها (مثلاً 1,1)" }
     };
     const t = key => labels[language()][key];
-    const actions = ["issue", "redeem", "freeze", "refund", "split", "claim", "cancel"];
+    const actions = ["issue", "redeem", "send", "split", "claim", "freeze", "refund", "cancel"];
     let inventory = [];
     function fields() {
         const action = $("voucher-action").value;
@@ -23,6 +23,7 @@ export function createVouchers({ request, language, onExpired }) {
         show(["voucher-select-label", "voucher-select"], !["issue", "claim"].includes(action));
         show(["voucher-amount-label", "voucher-amount", "voucher-currency-label", "voucher-currency"], action === "issue");
         show(["voucher-code-label", "voucher-code"], action === "claim");
+        show(["voucher-recipient-label", "voucher-recipient", "voucher-source-label", "voucher-source"], action === "send");
         show(["voucher-weights-label", "voucher-weights"], action === "split");
     }
     function hideSecret() {
@@ -33,7 +34,7 @@ export function createVouchers({ request, language, onExpired }) {
         for (const [id, key] of Object.entries({ "voucher-title": "title", "voucher-refresh": "refresh",
             "voucher-review": "review", "voucher-dismiss": "cancel", "voucher-amount-label": "amount",
             "voucher-currency-label": "currency", "voucher-code-label": "code", "voucher-weights-label": "weights",
-            "voucher-select-label": "choose" })) $(id).textContent = t(key);
+            "voucher-select-label": "choose", "voucher-recipient-label": "recipient", "voucher-source-label": "source" })) $(id).textContent = t(key);
         const select = $("voucher-action"), selected = select.value;
         select.replaceChildren(...actions.map(a => {
             const option = document.createElement("option");
@@ -80,7 +81,7 @@ export function createVouchers({ request, language, onExpired }) {
     $("voucher-action").addEventListener("change", fields);
     $("voucher-secret-close").addEventListener("click", hideSecret);
     document.addEventListener("visibilitychange", () => { if (document.hidden) hideSecret(); });
-    $("voucher-form").addEventListener("submit", event => {
+    $("voucher-form").addEventListener("submit", async event => {
         event.preventDefault();
         if (!actor || busy || pending) return;
         const action = $("voucher-action").value;
@@ -94,6 +95,27 @@ export function createVouchers({ request, language, onExpired }) {
         } else {
             input.voucherId = $("voucher-select").value;
             if (!inventory.some(v => v.id === input.voucherId)) return;
+            if (action === "send") {
+                const recipient = $("voucher-recipient").value.trim();
+                if (!recipient) return;
+                busy = true; render();
+                const current = epoch;
+                try {
+                    const response = await request("/v1/vouchers/preview", {method:"POST",
+                        headers:{"Content-Type":"application/json"},
+                        body:JSON.stringify({voucherId:input.voucherId, recipient, source:$("voucher-source").value})});
+                    if (current !== epoch) return;
+                    if (response.status === 401) return onExpired();
+                    if (!response.ok || !response.data?.id || !response.data?.recipient?.username) throw new Error();
+                    const q = response.data;
+                    pending = {input:{action:"send", relatedId:q.id},key:crypto.randomUUID(),submitted:false};
+                    $("voucher-summary").textContent = [t("send"), q.recipient.username, q.value, q.currency,
+                        t("source"), q.source, q.fee, q.net].filter(Boolean).join(" · ");
+                    $("voucher-message").textContent = ""; $("voucher-dialog").showModal();
+                } catch { if (current === epoch) $("voucher-status").textContent = t("failed"); }
+                finally { if (current === epoch) { busy=false; render(); } }
+                return;
+            }
             if (action === "split") {
                 const parts = $("voucher-weights").value.split(",").map(x => x.trim());
                 if (parts.length < 2 || parts.length > 10 || parts.some(x => !/^[1-9]\d{0,5}$/.test(x))) return;
