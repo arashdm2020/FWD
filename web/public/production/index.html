@@ -158,6 +158,19 @@
                         <button type="submit">Review proposal</button>
                     </form>
                     <div id="admin-actions"></div>
+                    <section class="section" id="admin-vip" hidden>
+                        <h3>VIP management</h3>
+                        <form id="admin-vip-form" hidden>
+                            <label for="vip-target">Wallet user ID</label><input id="vip-target" maxlength="36" required>
+                            <label for="vip-action">Action</label><select id="vip-action"><option value="grant">Grant</option><option value="revoke">Revoke admin grant</option></select>
+                            <label for="vip-months" id="vip-months-label">Duration</label><select id="vip-months"><option>3</option><option>6</option><option>12</option></select>
+                            <label for="vip-grant" id="vip-grant-label" hidden>Grant action ID</label><input id="vip-grant" maxlength="36" hidden>
+                            <label for="vip-reason">Reason</label><input id="vip-reason" maxlength="300" required>
+                            <button type="submit">Review VIP action</button>
+                        </form>
+                        <div id="admin-vip-actions"></div>
+                    </section>
+
                     <p id="admin-status" role="status" aria-live="polite"></p>
                     <dialog id="admin-dialog" aria-label="Review administrative action">
                         <p id="admin-summary"></p>

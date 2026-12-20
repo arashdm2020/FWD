@@ -5,7 +5,8 @@ export function createAdmin({request}) {
     function clear() {
         epoch++; pending=null; busy=false;
         $("admin-section").hidden=true; $("admin-actions").replaceChildren();
-        $("admin-form").reset();
+        $("admin-form").reset(); $("admin-vip").hidden=true;
+        $("admin-vip-form").reset(); $("admin-vip-actions").replaceChildren();
         if ($("admin-dialog").open) $("admin-dialog").close();
     }
     async function refresh() {
@@ -17,6 +18,8 @@ export function createAdmin({request}) {
             $("admin-form").hidden=!health.data.canManageRisk;
             $("admin-health").textContent="Pending restrictions · "+health.data.pendingRestrictions+
                 " | Ledger discrepancies · "+health.data.ledgerDiscrepancies;
+            await refreshVIP(current);
+            if (current!==epoch) return;
             const response=await request("/v1/admin/restrictions");
             if (current!==epoch) return;
             if (!response.ok || !Array.isArray(response.data)) return;
@@ -39,6 +42,44 @@ export function createAdmin({request}) {
             }));
         } catch { if (current===epoch) $("admin-status").textContent="Operations unavailable."; }
     }
+    async function refreshVIP(current=epoch) {
+        try {
+            const response=await request("/v1/admin/vip");
+            if (current!==epoch || !response.ok || !response.data) return;
+            $("admin-vip").hidden=false;
+            $("admin-vip-form").hidden=!response.data.canManage;
+            $("admin-vip-actions").replaceChildren(...(response.data.actions||[]).map(action=>{
+                const card=document.createElement("div");card.className="transaction";
+                const label=document.createElement("p");
+                label.textContent=[action.id,action.target,action.action,action.months,action.reason,
+                    action.approved===null?"Pending":action.approved?"Approved":"Rejected"].filter(v=>v!==null).join(" · ");
+                card.append(label);
+                if (action.approved===null && response.data.canManage) {
+                    for (const approved of [true,false]) {
+                        const button=document.createElement("button");button.type="button";button.className="secondary";
+                        button.textContent=approved?"Approve":"Reject";
+                        button.onclick=()=>review("/v1/admin/vip/"+action.id+"/decision",{approved},button.textContent+" · "+action.id);
+                        card.append(button);
+                    }
+                }
+                return card;
+            }));
+        } catch { if (current===epoch) $("admin-status").textContent="VIP operations unavailable."; }
+    }
+    $("vip-action").onchange=()=>{
+        const revoke=$("vip-action").value==="revoke";
+        $("vip-grant").hidden=!revoke;$("vip-grant-label").hidden=!revoke;
+        $("vip-months").hidden=revoke;$("vip-months-label").hidden=revoke;
+    };
+    $("admin-vip-form").onsubmit=e=>{
+        e.preventDefault();
+        const target=$("vip-target").value.trim(),action=$("vip-action").value,reason=$("vip-reason").value.trim();
+        const grant=action==="revoke"?$("vip-grant").value.trim():null;
+        const months=action==="grant"?Number($("vip-months").value):null;
+        if (!uuid.test(target) || !reason || (grant && !uuid.test(grant)) || (action==="revoke" && !grant)) return;
+        review("/v1/admin/vip",{id:crypto.randomUUID(),target,action,months,grant,reason},
+            [target,action,months,grant,reason].filter(v=>v!==null).join(" · "));
+    };
     function review(path,body,summary) {
         if (busy || pending) return;
         pending={path,body,submitted:false};
