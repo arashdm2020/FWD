@@ -13,6 +13,7 @@ import (
 
 	"github.com/arashdm2020/FWD/backend/internal/finance"
 	"github.com/arashdm2020/FWD/backend/internal/identity"
+	"github.com/arashdm2020/FWD/backend/internal/passkey"
 	"github.com/arashdm2020/FWD/db/migrations"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -38,7 +39,11 @@ func buildHandler(config Config, db *pgxpool.Pool, vouchers finance.VoucherStore
 	return buildHandlerWithProductionVouchers(config, db, vouchers, productionFinance, nil)
 }
 
-func buildHandlerWithProductionVouchers(config Config, db *pgxpool.Pool, vouchers finance.VoucherStore, productionFinance bool, productionVouchers *finance.ProductionVoucherStore) http.Handler {
+func HandlerWithPasskeys(config Config, db *pgxpool.Pool, service *passkey.Service) http.Handler {
+	return buildHandlerWithProductionVouchers(config, db, finance.VoucherStore{}, false, nil, service)
+}
+
+func buildHandlerWithProductionVouchers(config Config, db *pgxpool.Pool, vouchers finance.VoucherStore, productionFinance bool, productionVouchers *finance.ProductionVoucherStore, passkeys ...*passkey.Service) http.Handler {
 	scope := identity.Scope{Environment: config.Environment, Brand: "fwd"}
 	api := API{config, identity.Store{DB: db, Scope: scope}, finance.Store{DB: db, Scope: scope}, vouchers, finance.MerchantStore{VoucherStore: vouchers}}
 	mux := http.NewServeMux()
@@ -56,6 +61,9 @@ func buildHandlerWithProductionVouchers(config Config, db *pgxpool.Pool, voucher
 		write(w, 200, map[string]any{"environment": config.Environment, "brand": api.store.Scope.Brand, "fixtureAuth": config.FixtureAuth})
 	})
 	mux.HandleFunc("GET /v1/me", api.profile)
+	if config.Environment == "production" && config.ProductionIdentityOnly && !config.FixtureAuth && len(passkeys) == 1 && passkeys[0] != nil {
+		passkeyRoutes(mux, passkeys[0])
+	}
 	if config.Environment == "sandbox" && config.FixtureAuth {
 		mux.HandleFunc("POST /v1/sandbox/sign-in/web", api.signIn("sandbox-web"))
 		mux.HandleFunc("POST /v1/sandbox/sign-in/telegram", api.signIn("sandbox-telegram"))

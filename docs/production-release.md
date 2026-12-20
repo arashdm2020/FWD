@@ -113,3 +113,22 @@ rejected. Receivers must verify the HMAC over timestamp, event ID and exact
 body, enforce a timestamp window and deduplicate event IDs. Retain old key
 versions until their deliveries drain. No worker should be enabled before
 endpoint ownership and key distribution have been verified.
+
+## Passkey verifier
+
+Apply `production-passkeys.sql` after the voucher runtime boundary.
+Provision a dedicated PostgreSQL LOGIN with NOINHERIT and membership solely
+in `fwd_passkey_service`. It must have no elevated attributes or other role
+memberships. Mount its connection string in a private regular file and set
+`FWD_PASSKEY_DATABASE_URL_FILE`. The service assumes the restricted role on
+each connection. Keep this credential separate from the API runtime login.
+
+Initial enrollment requires an independently verified, short-lived
+`production_passkey_enrollments` authorization inserted by an authorized
+offline operator for the exact user's session digest. Record the approval
+reference; never authorize enrollment solely from possession of a Telegram
+session. Enrollment authorization is consumed on successful registration.
+Thereafter a user-verified WebAuthn assertion grants two minutes of voucher
+disclosure access for that session. Recovery and replacement require another
+independently verified offline authorization. Devices without WebAuthn
+support cannot disclose codes. Financial mode remains disabled.

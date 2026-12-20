@@ -1,6 +1,7 @@
 "use strict";
 
 import { createWallet } from "./wallet.js";
+import { createPasskeys } from "./passkeys.js";
 import { createVouchers } from "./vouchers.js";
 import { createAdmin } from "./admin.js";
 import { createIRR } from "./irr.js";
@@ -91,6 +92,7 @@ function renderLanguage() {
     $("financial-notice").textContent = text("notice");
 
     status(currentStatus);
+    passkeys.render();
     wallet.render();
     vouchers.render();
 }
@@ -144,6 +146,7 @@ function showProfile(profile) {
 
     status("authenticated");
     renderLanguage();
+    passkeys.open();
     wallet.open(profile);
     vouchers.open(profile);
     admin.open(profile);
@@ -294,6 +297,7 @@ $("logout").addEventListener("click", async () => {
             return;
         }
 
+        passkeys.clear();
         wallet.clear();
         vouchers.clear();
         admin.clear();
@@ -317,7 +321,9 @@ $("logout").addEventListener("click", async () => {
     }
 });
 
+const passkeys = createPasskeys({request, language: () => language});
 const wallet = createWallet({request, language: () => language, onExpired: () => {
+    passkeys.clear();
     wallet.clear();
     vouchers.clear();
         admin.clear();
