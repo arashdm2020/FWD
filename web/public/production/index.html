@@ -211,6 +211,17 @@
                     <button id="kyc-confirm" type="button">Confirm</button>
                     <button id="kyc-cancel" class="secondary" type="button">Cancel</button>
                 </dialog>
+                <section id="wallet-payout-review" class="section" hidden>
+                    <h2>TRON payout operations</h2>
+                    <button id="wallet-review-refresh" class="secondary" type="button">Refresh queue</button>
+                    <div id="wallet-review-items"></div>
+                    <p id="wallet-review-status" role="status" aria-live="polite"></p>
+                    <dialog id="wallet-review-dialog" aria-label="Confirm payout operation">
+                        <p id="wallet-review-summary"></p>
+                        <button id="wallet-review-confirm" type="button">Confirm</button>
+                        <button id="wallet-review-cancel" class="secondary" type="button">Cancel</button>
+                    </dialog>
+                </section>
                 <section id="merchant-settlement-review" class="section" hidden>
                     <h2>Merchant bank settlements</h2>
                     <button id="settlement-refresh" class="secondary" type="button">Refresh queue</button>

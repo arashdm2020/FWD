@@ -1,3 +1,4 @@
+import { createWalletPayoutReview } from "./wallet-payout-review.js";
 import { createSettlementReview } from "./settlement-review.js";
 import { createPayouts } from "./payouts.js";
 import { createKYC } from "./kyc.js";
@@ -165,6 +166,7 @@ function showProfile(profile) {
     cryptoDeposits.open(profile);
     cryptoReview.open();
     settlementReview.open();
+    walletPayoutReview.open();
     kyc.open();
     payouts.open(profile);
     support.open(profile);
@@ -324,6 +326,7 @@ $("logout").addEventListener("click", async () => {
     cryptoDeposits.clear();
     cryptoReview.clear();
     settlementReview.clear();
+    walletPayoutReview.clear();
     kyc.clear();
     payouts.clear();
         support.clear();
@@ -358,6 +361,7 @@ const wallet = createWallet({request, language: () => language, onExpired: () =>
     cryptoDeposits.clear();
     cryptoReview.clear();
     settlementReview.clear();
+    walletPayoutReview.clear();
     kyc.clear();
     payouts.clear();
         support.clear();
@@ -374,6 +378,7 @@ const irr = createIRR({request});
 const cryptoDeposits = createCryptoDeposits({request});
 const cryptoReview = createCryptoReview({request});
 const settlementReview = createSettlementReview({request});
+const walletPayoutReview = createWalletPayoutReview({request});
 const kyc = createKYC({request});
 const payouts = createPayouts({request,verifyPayout:passkeys.verifyPayout});
 const support = createSupport({request, language: () => language});
@@ -387,6 +392,7 @@ const vouchers = createVouchers({request, language: () => language, onExpired: (
     cryptoDeposits.clear();
     cryptoReview.clear();
     settlementReview.clear();
+    walletPayoutReview.clear();
     kyc.clear();
     payouts.clear();
         support.clear();
