@@ -93,6 +93,12 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM public.sessions WHERE environment='production' AND brand_id='fwd'
         AND user_id=actor AND digest=sha256(convert_to(p_token,'UTF8')) AND expires_at>now_at)
     THEN RAISE EXCEPTION 'unauthenticated' USING ERRCODE='28000'; END IF;
+    INSERT INTO public.voucher_rate VALUES ('production','fwd',actor,'preview',now_at,1)
+    ON CONFLICT (environment,brand_id,user_id,lane) DO UPDATE SET
+        window_start=CASE WHEN voucher_rate.window_start<=now_at-interval '1 minute' THEN now_at ELSE voucher_rate.window_start END,
+        hits=CASE WHEN voucher_rate.window_start<=now_at-interval '1 minute' THEN 1 ELSE voucher_rate.hits+1 END
+    WHERE voucher_rate.window_start<=now_at-interval '1 minute' OR voucher_rate.hits<30;
+    IF NOT FOUND THEN RETURN jsonb_build_object('error','voucher_rate_limited'); END IF;
     SELECT * INTO v FROM public.vouchers WHERE (environment,brand_id,id,owner_id)=('production','fwd',p_voucher,actor) FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0001'; END IF;
     IF v.state<>'active' OR v.expires_at<=now_at THEN RAISE EXCEPTION 'voucher_disposed' USING ERRCODE='P0001'; END IF;

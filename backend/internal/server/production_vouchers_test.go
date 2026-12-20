@@ -20,6 +20,10 @@ func TestGatedProductionVoucherRoutes(t *testing.T) {
 	}{
 		{"GET", "/v1/vouchers"},
 		{"POST", "/v1/vouchers/command"},
+		{"POST", "/v1/vouchers/preview"},
+		{"GET", "/v1/vouchers/history"},
+		{"GET", "/v1/vouchers/inbox"},
+		{"GET", "/v1/vouchers/notices"},
 	} {
 		for _, enabled := range []bool{false, true} {
 			handler := buildHandlerWithProductionVouchers(cfg, nil, finance.VoucherStore{}, enabled, store)

@@ -53,6 +53,15 @@ func (s *ProductionVoucherStore) PreviewVoucher(ctx context.Context, token strin
 	if err != nil {
 		return result, productionVoucherTransferError(err)
 	}
+	var failure struct {
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(body, &failure); err != nil {
+		return result, err
+	}
+	if failure.Error == "voucher_rate_limited" {
+		return result, ErrRate
+	}
 	if err := json.Unmarshal(body, &result); err != nil {
 		return VoucherPreview{}, err
 	}

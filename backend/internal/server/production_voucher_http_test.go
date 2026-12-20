@@ -95,7 +95,7 @@ func TestProductionVoucherHTTP(t *testing.T) {
 	cfg := Config{Environment: "production", Origin: "https://fwd.example",
 		ProductionIdentityOnly: true, TelegramBotToken: "test-only-token"}
 	handler := buildHandlerWithProductionVouchers(cfg, pool, finance.VoucherStore{}, true, store)
-	call := func(method, path, key string, input finance.VoucherCommand) (int, []byte) {
+	call := func(method, path, key string, input any) (int, []byte) {
 		payload, _ := json.Marshal(input)
 		req := httptest.NewRequest(method, path, bytes.NewReader(payload))
 		req.Header.Set("Origin", cfg.Origin)
@@ -181,5 +181,47 @@ func TestProductionVoucherHTTP(t *testing.T) {
 		(SELECT balance FROM ledger_accounts WHERE purpose='fee' AND currency='USD')`).Scan(&wallet, &liability, &fee); err != nil ||
 		wallet != 99800000 || liability != 0 || fee != 200000 {
 		t.Fatal("split financial conservation failed")
+	}
+	if _, err := admin.Exec(ctx, `INSERT INTO users (environment,brand_id,id,username,display_name)
+		VALUES ('production','fwd','20000000-0000-4000-8000-000000000022','httptestreceiver','Receiver')`); err != nil {
+		t.Fatal("recipient setup failed")
+	}
+	if _, err := admin.Exec(ctx, `INSERT INTO wallets (environment,brand_id,user_id)
+		VALUES ('production','fwd','20000000-0000-4000-8000-000000000022')`); err != nil {
+		t.Fatal("recipient wallet setup failed")
+	}
+	issue.Amount = "10"
+	status, first = call("POST", "/v1/vouchers/command", "http-transfer-issue", issue)
+	if status != 200 || json.Unmarshal(first, &issued) != nil {
+		t.Fatal("transfer parent issuance failed")
+	}
+	status, first = call("POST", "/v1/vouchers/preview", "", finance.VoucherPreviewInput{
+		VoucherID: issued.VoucherID, Recipient: "httptestreceiver", Source: "code",
+	})
+	var quote finance.VoucherPreview
+	if status != 200 || json.Unmarshal(first, &quote) != nil || quote.Fee != "0.100000" || quote.Net != "9.900000" {
+		t.Fatalf("transfer quote failed: status=%d", status)
+	}
+	send := finance.VoucherCommand{Action: "send", RelatedID: quote.ID}
+	status, first = call("POST", "/v1/vouchers/command", "http-send", send)
+	var sent finance.VoucherResult
+	if status != 200 || json.Unmarshal(first, &sent) != nil || sent.Status != "transferred" || sent.Net != quote.Net {
+		t.Fatalf("transfer failed: status=%d", status)
+	}
+	status, repeated = call("POST", "/v1/vouchers/command", "http-send", send)
+	if status != 200 || !bytes.Equal(first, repeated) {
+		t.Fatal("transfer replay differed")
+	}
+	status, first = call("GET", "/v1/vouchers/history?reference="+sent.Reference, "", nil)
+	var history []finance.VoucherHistory
+	if status != 200 || json.Unmarshal(first, &history) != nil || len(history) != 1 || history[0].Reference != sent.Reference {
+		t.Fatal("transfer history receipt unavailable")
+	}
+	if err := admin.QueryRow(ctx, `SELECT
+		(SELECT balance FROM ledger_accounts WHERE purpose='wallet' AND currency='USD'),
+		(SELECT balance FROM ledger_accounts WHERE purpose='voucher' AND currency='USD'),
+		(SELECT balance FROM ledger_accounts WHERE purpose='fee' AND currency='USD')`).Scan(&wallet, &liability, &fee); err != nil ||
+		wallet != 89800000 || liability != 9900000 || fee != 300000 {
+		t.Fatal("voucher transfer financial conservation failed")
 	}
 }

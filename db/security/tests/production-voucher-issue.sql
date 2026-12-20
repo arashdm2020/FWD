@@ -323,4 +323,42 @@ BEGIN
     THEN RAISE EXCEPTION 'Transfer conservation failure'; END IF;
 END;
 $$;
+SET LOCAL ROLE fwd_runtime;
+DO $$
+DECLARE result jsonb;
+BEGIN
+    result:=public.read_wallet_voucher_records(repeat('D',43),'history','TR-00000015-001-01-00003');
+    IF jsonb_array_length(result)<>1 OR result->0->>'status'<>'transferred'
+       OR (result->0) ?| ARRAY['digest','envelope','code','terms']
+    THEN RAISE EXCEPTION 'Transfer history not correctly scoped'; END IF;
+    result:=public.read_wallet_voucher_records(repeat('D',43),'history','TR-00000015-001-01-00011');
+    IF jsonb_array_length(result)<>0 THEN RAISE EXCEPTION 'Foreign freeze history leaked'; END IF;
+    result:=public.read_wallet_voucher_records(repeat('D',43),'inbox','');
+    IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(result) item WHERE item->>'status'='accepted')
+       OR EXISTS (SELECT 1 FROM jsonb_array_elements(result) item WHERE item->>'category'='claim' AND item ? 'party')
+    THEN RAISE EXCEPTION 'Inbox scope incorrect'; END IF;
+END;
+$$;
+RESET ROLE;
+INSERT INTO public.voucher_notices (environment,brand_id,voucher_id,kind,due_at)
+VALUES ('production','fwd','40000000-0000-4000-8000-000000000013','expired',clock_timestamp()-interval '169 hours');
+SET LOCAL ROLE fwd_voucher_expiry_worker;
+DO $$
+DECLARE result jsonb;
+BEGIN
+    result:=public.process_next_wallet_voucher_notice();
+    IF result->>'visible'<>'true' OR result->>'kind'<>'expired' THEN RAISE EXCEPTION 'Due notice not classified'; END IF;
+    IF public.process_next_wallet_voucher_notice() IS NOT NULL THEN RAISE EXCEPTION 'Duplicate notice'; END IF;
+END;
+$$;
+RESET ROLE;
+SET LOCAL ROLE fwd_runtime;
+DO $$
+BEGIN
+    IF jsonb_array_length(public.read_wallet_voucher_records(repeat('C',43),'notices',''))<>1
+       OR jsonb_array_length(public.read_wallet_voucher_records(repeat('D',43),'notices',''))<>0
+    THEN RAISE EXCEPTION 'Notice authorization failed'; END IF;
+END;
+$$;
+RESET ROLE;
 ROLLBACK;

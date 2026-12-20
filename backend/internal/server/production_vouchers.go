@@ -21,6 +21,33 @@ func (api API) productionVoucherRoutes(mux *http.ServeMux, store *finance.Produc
 		}
 		voucherResponse(w, result, err)
 	})
+	mux.HandleFunc("GET /v1/vouchers/inbox", func(w http.ResponseWriter, r *http.Request) {
+		session, err := r.Cookie(cookieName)
+		if err != nil {
+			failure(w, 401, "unauthenticated")
+			return
+		}
+		result, err := store.Inbox(r.Context(), session.Value)
+		voucherResponse(w, result, err)
+	})
+	mux.HandleFunc("GET /v1/vouchers/notices", func(w http.ResponseWriter, r *http.Request) {
+		session, err := r.Cookie(cookieName)
+		if err != nil {
+			failure(w, 401, "unauthenticated")
+			return
+		}
+		result, err := store.Notices(r.Context(), session.Value)
+		voucherResponse(w, result, err)
+	})
+	mux.HandleFunc("GET /v1/vouchers/history", func(w http.ResponseWriter, r *http.Request) {
+		session, err := r.Cookie(cookieName)
+		if err != nil {
+			failure(w, 401, "unauthenticated")
+			return
+		}
+		result, err := store.History(r.Context(), session.Value, r.URL.Query().Get("reference"))
+		voucherResponse(w, result, err)
+	})
 	mux.HandleFunc("POST /v1/vouchers/preview", func(w http.ResponseWriter, r *http.Request) {
 		session, err := r.Cookie(cookieName)
 		if err != nil {
