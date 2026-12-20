@@ -91,3 +91,25 @@ stale backup over an active ledger or replay an external settlement blindly.
 
 No provisional contract or successful isolated build is sufficient to enable
 production financial operations.
+
+## Candidate integrations
+
+The Telegram navigation webhook is registered only when
+`FWD_TELEGRAM_WEBHOOK_SECRET_FILE` points to a private file containing a
+32–256 character Telegram webhook secret. Configure Telegram's setWebhook
+with the same secret and the HTTPS `/telegram/webhook` URL through a
+secret-aware operator process. Never include the bot token in URLs recorded
+by shell history or logs. Mini App authentication still validates initData.
+
+The merchant delivery worker is disabled by default. Its image entrypoint
+can be overridden with `fwd-webhook-worker` after provisioning a dedicated
+database login authorized to assume `fwd_merchant_delivery_worker`.
+Set `FWD_WEBHOOK_WORKER_ENABLED=true` and mount the operator-controlled
+`FWD_WEBHOOK_DESTINATIONS_FILE` JSON array. Each entry contains serviceId,
+destination (the registered endpoint identifier), keyVersion, url and
+keyFile. Keys are raw bytes, at least 32 bytes, mounted separately. URLs must
+use HTTPS on port 443. Redirects and non-public resolved addresses are
+rejected. Receivers must verify the HMAC over timestamp, event ID and exact
+body, enforce a timestamp window and deduplicate event IDs. Retain old key
+versions until their deliveries drain. No worker should be enabled before
+endpoint ownership and key distribution have been verified.
