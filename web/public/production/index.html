@@ -113,6 +113,25 @@
                     <button id="confirm" type="button">Confirm</button>
                     <button id="dismiss" class="secondary" type="button">Cancel</button>
                 </dialog>
+                <section id="admin-section" class="section" hidden>
+                    <h2>Operations</h2>
+                    <p id="admin-health" role="status"></p>
+                    <button id="admin-refresh" class="secondary" type="button">Refresh operations</button>
+                    <form id="admin-form" hidden>
+                        <label for="admin-target">Wallet user ID</label><input id="admin-target" required maxlength="36">
+                        <label for="admin-block">Risk restriction</label><select id="admin-block"><option value="true">Block</option><option value="false">Clear risk restriction</option></select>
+                        <label for="admin-reason">Reason</label><input id="admin-reason" required maxlength="300">
+                        <label for="admin-evidence">Evidence reference</label><input id="admin-evidence" required maxlength="100">
+                        <button type="submit">Review proposal</button>
+                    </form>
+                    <div id="admin-actions"></div>
+                    <p id="admin-status" role="status" aria-live="polite"></p>
+                    <dialog id="admin-dialog" aria-label="Review administrative action">
+                        <p id="admin-summary"></p>
+                        <button id="admin-confirm" type="button">Confirm</button>
+                        <button id="admin-cancel" class="secondary" type="button">Cancel</button>
+                    </dialog>
+                </section>
                 <section id="voucher-section" class="section" hidden>
                     <h2 id="voucher-title">Vouchers</h2>
                     <div id="voucher-list"></div>

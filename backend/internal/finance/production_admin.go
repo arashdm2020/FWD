@@ -46,3 +46,12 @@ func adminError(err error) error {
 	}
 	return productionTransferError(err)
 }
+
+func (s *ProductionVoucherStore) AdminActions(ctx context.Context, token string) (json.RawMessage, error) {
+	if s == nil || s.Environment != "production" || s.Brand != "fwd" || s.DB == nil {
+		return nil, ErrPolicy
+	}
+	var raw []byte
+	err := s.DB.QueryRow(ctx, "SELECT public.read_production_admin_actions($1::text)", pgx.QueryExecModeExec, token).Scan(&raw)
+	return json.RawMessage(raw), adminError(err)
+}

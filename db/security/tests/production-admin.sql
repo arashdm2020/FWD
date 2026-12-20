@@ -25,6 +25,7 @@ BEGIN
   PERFORM public.decide_production_wallet_restriction(repeat('M',43),'80000000-0000-4000-8000-000000000004',true);
   RAISE EXCEPTION 'Self approval accepted';
  EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'admin_forbidden' THEN RAISE; END IF; END;
+ IF jsonb_array_length(public.read_production_admin_actions(repeat('N',43)))<>1 THEN RAISE EXCEPTION 'Action queue missing'; END IF;
  IF NOT public.decide_production_wallet_restriction(repeat('N',43),'80000000-0000-4000-8000-000000000004',true)
  THEN RAISE EXCEPTION 'Independent approval failed'; END IF;
 END;

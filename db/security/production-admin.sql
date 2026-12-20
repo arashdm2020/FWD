@@ -86,9 +86,11 @@ END;
 $$;
 CREATE FUNCTION public.read_production_admin_health(p_token text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+DECLARE actor uuid;
 BEGIN
- PERFORM public.production_admin_actor(p_token,ARRAY['risk','finance','auditor']);
- RETURN jsonb_build_object('pendingRestrictions',(SELECT count(*) FROM public.production_admin_actions a
+ actor:=public.production_admin_actor(p_token,ARRAY['risk','finance','auditor']);
+ RETURN jsonb_build_object('canManageRisk',EXISTS (SELECT 1 FROM public.production_admin_roles
+ WHERE (environment,brand_id,user_id,role)=('production','fwd',actor,'risk') AND enabled),'pendingRestrictions',(SELECT count(*) FROM public.production_admin_actions a
  WHERE a.environment='production' AND a.brand_id='fwd' AND NOT EXISTS
  (SELECT 1 FROM public.production_admin_decisions d WHERE (d.environment,d.brand_id,d.action_id)=(a.environment,a.brand_id,a.id))),
  'ledgerDiscrepancies',(SELECT count(*) FROM (SELECT journal_id,currency FROM public.ledger_entries
@@ -96,6 +98,20 @@ BEGIN
  HAVING sum(CASE side WHEN 'credit' THEN amount ELSE -amount END)<>0) x));
 END;
 $$;
+CREATE FUNCTION public.read_production_admin_actions(p_token text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+BEGIN
+ PERFORM public.production_admin_actor(p_token,ARRAY['risk','auditor']);
+ RETURN (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.created_at DESC,x.id),'[]'::jsonb) FROM (
+  SELECT a.id,a.target_id AS "targetId",a.proposer,a.blocked,a.reason,a.evidence,a.created_at,
+   d.reviewer,d.approved,d.decided_at
+  FROM public.production_admin_actions a LEFT JOIN public.production_admin_decisions d
+   ON (d.environment,d.brand_id,d.action_id)=(a.environment,a.brand_id,a.id)
+  WHERE a.environment='production' AND a.brand_id='fwd' ORDER BY a.created_at DESC,a.id LIMIT 100
+ ) x);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.read_production_admin_actions(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.propose_production_wallet_restriction(text,uuid,uuid,boolean,text,text),
  public.decide_production_wallet_restriction(text,uuid,boolean),public.read_production_admin_health(text) FROM PUBLIC;
 GRANT CREATE ON SCHEMA public TO fwd_voucher_executor;
@@ -103,7 +119,8 @@ ALTER FUNCTION public.production_admin_actor(text,text[]) OWNER TO fwd_voucher_e
 ALTER FUNCTION public.propose_production_wallet_restriction(text,uuid,uuid,boolean,text,text) OWNER TO fwd_voucher_executor;
 ALTER FUNCTION public.decide_production_wallet_restriction(text,uuid,boolean) OWNER TO fwd_voucher_executor;
 ALTER FUNCTION public.read_production_admin_health(text) OWNER TO fwd_voucher_executor;
+ALTER FUNCTION public.read_production_admin_actions(text) OWNER TO fwd_voucher_executor;
 REVOKE CREATE ON SCHEMA public FROM fwd_voucher_executor;
 GRANT EXECUTE ON FUNCTION public.propose_production_wallet_restriction(text,uuid,uuid,boolean,text,text),
- public.decide_production_wallet_restriction(text,uuid,boolean),public.read_production_admin_health(text) TO fwd_runtime;
+ public.decide_production_wallet_restriction(text,uuid,boolean),public.read_production_admin_health(text),public.read_production_admin_actions(text) TO fwd_runtime;
 COMMIT;

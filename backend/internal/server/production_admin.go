@@ -7,6 +7,16 @@ import (
 )
 
 func (api API) productionAdminRoutes(mux *http.ServeMux, store *finance.ProductionVoucherStore) {
+	mux.HandleFunc("GET /v1/admin/restrictions", func(w http.ResponseWriter, r *http.Request) {
+		session, err := r.Cookie(cookieName)
+		if err != nil {
+			failure(w, 401, "unauthenticated")
+			return
+		}
+		result, err := store.AdminActions(r.Context(), session.Value)
+		voucherResponse(w, result, err)
+	})
+
 	mux.HandleFunc("GET /v1/admin/health", func(w http.ResponseWriter, r *http.Request) {
 		session, err := r.Cookie(cookieName)
 		if err != nil {
