@@ -7,6 +7,15 @@ import (
 )
 
 func (api API) productionIRRRoutes(mux *http.ServeMux, store *finance.ProductionVoucherStore) {
+	mux.HandleFunc("GET /v1/treasury/overview", func(w http.ResponseWriter, r *http.Request) {
+		session, err := r.Cookie(cookieName)
+		if err != nil {
+			failure(w, 401, "unauthenticated")
+			return
+		}
+		result, err := store.TreasuryOverview(r.Context(), session.Value)
+		voucherResponse(w, result, err)
+	})
 	mux.HandleFunc("POST /v1/treasury/payout-policy", func(w http.ResponseWriter, r *http.Request) {
 		session, err := r.Cookie(cookieName)
 		if err != nil {
