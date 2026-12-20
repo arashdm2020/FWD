@@ -46,6 +46,10 @@ try:
         call(token, "setWebhook", {"url": "https://fwd.foxwd.tech/telegram/webhook",
              "secret_token": secret, "drop_pending_updates": False,
              "allowed_updates": ["message", "callback_query"]})
+        call(token, "setChatMenuButton", {"menu_button": {"type": "web_app", "text": "FWD",
+             "web_app": {"url": "https://fwd.foxwd.tech/production/"}}})
+        if call(token, "getWebhookInfo", {}).get("url") != "https://fwd.foxwd.tech/telegram/webhook":
+            raise ValueError("Webhook verification failed")
     print("Bot verified." if not args.apply else "Bot verified and webhook configured.")
 except Exception:
     raise SystemExit("Telegram verification or configuration failed; check private inputs and connectivity.")

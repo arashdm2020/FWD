@@ -28,6 +28,7 @@ assert s["telegram-worker"]["environment"]["FWD_TELEGRAM_DELIVERY_ENABLED"] == "
 assert s["webhook-worker"]["environment"]["FWD_WEBHOOK_WORKER_ENABLED"] == "false"
 assert all(m.get("read_only") for m in s["api"]["volumes"])
 PY
+python3 -c 'import ast; ast.parse(open("deploy/production/telegram-webhook.py").read())'
 bash -n deploy/production/init-secrets.sh
 sh -n deploy/production/provision.sh
 echo "Production deployment configuration validated."
