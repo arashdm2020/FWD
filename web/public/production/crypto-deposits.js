@@ -9,7 +9,8 @@ function formatNative(value) {
     const n=BigInt(value);
     return (n/1000000n).toString()+"."+(n%1000000n).toString().padStart(6,"0");
 }
-export function createCryptoDeposits({request}) {
+export function createCryptoDeposits({request,language=()=>"en"}) {
+    const tr=(en,fa)=>language()==="fa"?fa:en;
     const $=id=>document.getElementById(id);
     let epoch=0,actor="",pending=null,order=null,busy=false;
     const storage=()=>"fwd.crypto.pending."+actor;
@@ -25,16 +26,16 @@ export function createCryptoDeposits({request}) {
         try {
             const saved=JSON.parse(sessionStorage.getItem(storage())||"null");
             if (saved && /^[1-9]\d{0,29}$/.test(saved.native) && /^[a-zA-Z0-9-]{36}$/.test(saved.key)) {
-                pending={...saved,submitted:true};$("crypto-summary").textContent="Recover existing deposit quote";
+                pending={...saved,submitted:true};$("crypto-summary").textContent=tr('Recover existing deposit quote','بازیابی پیشنهاد واریز قبلی');
                 $("crypto-cancel").hidden=true;$("crypto-dialog").showModal();
             }
-        } catch { $("crypto-status").textContent="Request recovery unavailable."; }
+        } catch { $("crypto-status").textContent=tr('Request recovery unavailable.','بازیابی درخواست در دسترس نیست.'); }
     }
     $("crypto-form").onsubmit=e=>{
         e.preventDefault();if (!actor || pending || busy || order) return;
         const native=nativeUnits($("crypto-amount").value.trim());if (!native) return;
         pending={native,key:crypto.randomUUID()};
-        $("crypto-summary").textContent="Create TRON USDT deposit quote · "+$("crypto-amount").value;
+        $("crypto-summary").textContent=tr('Create TRON USDT deposit quote · ','ایجاد پیشنهاد واریز تتر ترون · ')+$("crypto-amount").value;
         $("crypto-cancel").hidden=false;$("crypto-dialog").showModal();
     };
     function cancel() {
@@ -47,7 +48,7 @@ export function createCryptoDeposits({request}) {
         if (!pending || busy) return;
         const current=epoch;
         try { sessionStorage.setItem(storage(),JSON.stringify({native:pending.native,key:pending.key})); }
-        catch { $("crypto-summary").textContent="Request recovery unavailable.";return; }
+        catch { $("crypto-summary").textContent=tr('Request recovery unavailable.','بازیابی درخواست در دسترس نیست.');return; }
         pending.submitted=true;busy=true;$("crypto-cancel").hidden=true;
         try {
             const response=await request("/v1/treasury/crypto/orders",{method:"POST",
@@ -57,14 +58,14 @@ export function createCryptoDeposits({request}) {
             if (response.ok && response.data?.id) {
                 order=response.data;pending=null;$("crypto-dialog").close();
                 const expired=Date.parse(order.expiresAt)<=Date.now();
-                $("crypto-details").textContent=[expired?"Quote expired. Do not send funds.":"Send only TRON USDT to this address",
-                    formatNative(order.nativeAmount)+" USDT",order.destination,"Token contract "+order.contract,"Expires "+new Date(order.expiresAt).toLocaleString()].join(" · ");
-                $("crypto-order").hidden=false;$("crypto-status").textContent="Submit the transaction ID for verification.";
+                $("crypto-details").textContent=[expired?tr('Quote expired. Do not send funds.','مهلت پیشنهاد تمام شده است. وجهی ارسال نکنید.'):tr('Send only TRON USDT to this address','فقط تتر شبکه ترون را به این آدرس ارسال کنید'),
+                    formatNative(order.nativeAmount)+" USDT",order.destination,tr('Token contract ','قرارداد توکن ')+order.contract,tr('Expires ','انقضا ')+new Date(order.expiresAt).toLocaleString()].join(" · ");
+                $("crypto-order").hidden=false;$("crypto-status").textContent=tr('Submit the transaction ID for verification.','شناسه تراکنش را برای بررسی وارد کنید.');
             } else if ([400,403,422,503].includes(response.status)) {
                 sessionStorage.removeItem(storage());pending=null;$("crypto-dialog").close();
-                $("crypto-status").textContent="Deposit route unavailable or request rejected.";
-            } else $("crypto-summary").textContent="Outcome unknown. Retry the same quote.";
-        } catch { if (current===epoch) $("crypto-summary").textContent="Outcome unknown. Retry the same quote."; }
+                $("crypto-status").textContent=tr('Deposit route unavailable or request rejected.','مسیر واریز در دسترس نیست یا درخواست رد شده است.');
+            } else $("crypto-summary").textContent=tr('Outcome unknown. Retry the same quote.','نتیجه نامشخص است. همان پیشنهاد را برای بازیابی تکرار کنید.');
+        } catch { if (current===epoch) $("crypto-summary").textContent=tr('Outcome unknown. Retry the same quote.','نتیجه نامشخص است. همان پیشنهاد را برای بازیابی تکرار کنید.'); }
         finally { if (current===epoch) busy=false; }
     };
     $("crypto-claim-form").onsubmit=async e=>{
@@ -77,9 +78,9 @@ export function createCryptoDeposits({request}) {
             if (current!==epoch) return;
             if (response.ok) {
                 sessionStorage.removeItem(storage());order=null;$("crypto-order").hidden=true;$("crypto-claim-form").reset();
-                $("crypto-status").textContent="Claim recorded. Awaiting network verification.";
-            } else $("crypto-status").textContent="Claim rejected or unavailable. Retry with the same transaction ID.";
-        } catch { if (current===epoch) $("crypto-status").textContent="Outcome unknown. Retry with the same transaction ID."; }
+                $("crypto-status").textContent=tr('Claim recorded. Awaiting network verification.','درخواست ثبت شد و در انتظار تأیید شبکه است.');
+            } else $("crypto-status").textContent=tr('Claim rejected or unavailable. Retry with the same transaction ID.','درخواست رد شد یا سرویس در دسترس نیست. همان شناسه تراکنش را دوباره ارسال کنید.');
+        } catch { if (current===epoch) $("crypto-status").textContent=tr('Outcome unknown. Retry with the same transaction ID.','نتیجه نامشخص است. همان شناسه تراکنش را دوباره ارسال کنید.'); }
         finally { if (current===epoch) busy=false; }
     };
     return {open,clear};

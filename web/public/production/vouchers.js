@@ -16,7 +16,25 @@ export function createVouchers({ request, language, onExpired }) {
     };
     const t = key => labels[language()][key];
     const actions = ["reveal", "issue", "redeem", "send", "split", "claim", "freeze", "refund", "cancel"];
-    let inventory = [];
+    let inventory = [], stateFilter = "all";
+    const filters=document.createElement("div");filters.className="voucher-filters";$("voucher-list").before(filters);
+    function drawInventory() {
+        const states=["all",...new Set(inventory.map(v=>v.state).filter(v=>typeof v==="string" && v))];
+        if(!states.includes(stateFilter))stateFilter="all";
+        const faStates={all:"همه",active:"فعال",issued:"صادرشده",redeemed:"بازخریدشده",expired:"منقضی",cancelled:"لغوشده",canceled:"لغوشده",frozen:"مسدود",claimed:"دریافت‌شده"};
+        filters.replaceChildren(...states.map(state=>{const b=document.createElement("button");b.type="button";b.className="secondary";b.classList.toggle("selected",state===stateFilter);b.setAttribute("aria-pressed",String(state===stateFilter));b.textContent=language()==="fa"?(faStates[state.toLowerCase()]||state):(state==="all"?"All":state);b.onclick=()=>{stateFilter=state;drawInventory();};return b;}));
+        const rows=inventory.filter(v=>stateFilter==="all"||v.state===stateFilter).map(v=>{
+            const row=document.createElement("article");row.className="transaction voucher-card";
+            const branding=document.createElement("small");branding.textContent="FWD";
+            const amount=document.createElement("strong");amount.textContent=v.amount+" "+v.currency;amount.dir="ltr";
+            const details=document.createElement("small");details.textContent=[v.masked,(language()==="fa"?(faStates[String(v.state).toLowerCase()]||v.state):v.state),v.expiresAt?new Date(v.expiresAt).toLocaleDateString(language()):""].filter(Boolean).join(" · ");details.dir="auto";
+            const button=document.createElement("button");button.type="button";button.className="secondary";button.textContent=language()==="fa"?"جزئیات":"Details";
+            button.onclick=()=>{$("voucher-select").value=v.id;document.dispatchEvent(new CustomEvent("fwd:voucher-details",{detail:{masked:v.masked,amount:v.amount,currency:v.currency,state:v.state,expiresAt:v.expiresAt}}));};
+            row.append(branding,amount,details,button);return row;
+        });
+        if(!rows.length){const empty=document.createElement("p");empty.className="hint";empty.textContent=t("empty");rows.push(empty);}
+        $("voucher-list").replaceChildren(...rows);
+    }
     function fields() {
         const action = $("voucher-action").value;
         const show = (ids, visible) => ids.forEach(id => { $(id).hidden = !visible; });
@@ -42,13 +60,14 @@ export function createVouchers({ request, language, onExpired }) {
         }));
         if (actions.includes(selected)) select.value = selected;
         fields();
+        if(actor)drawInventory();
         $("voucher-confirm").textContent = t(pending?.submitted ? "retry" : "confirm");
         $("voucher-dismiss").hidden = Boolean(pending?.submitted);
         for (const id of ["voucher-review", "voucher-confirm", "voucher-dismiss", "voucher-refresh"]) $(id).disabled = busy;
     }
     function clear() {
         hideSecret();
-        epoch++; actor = ""; pending = null; busy = false; inventory = [];
+        epoch++; actor = ""; pending = null; busy = false; inventory = []; stateFilter = "all"; filters.replaceChildren();
         $("voucher-section").hidden = true; $("voucher-list").replaceChildren();
         $("voucher-select").replaceChildren(); $("voucher-form").reset();
         if ($("voucher-dialog").open) $("voucher-dialog").close();
@@ -63,11 +82,7 @@ export function createVouchers({ request, language, onExpired }) {
             if (response.status === 401) return onExpired();
             if (!response.ok || !Array.isArray(response.data)) throw new Error();
             inventory = response.data.filter(v => typeof v.id === "string" && typeof v.amount === "string");
-            const rows = inventory.map(v => {
-                const row = document.createElement("div"); row.className = "transaction";
-                row.textContent = [v.masked, v.amount, v.currency, v.state].join(" · "); return row;
-            });
-            $("voucher-list").replaceChildren(...rows);
+            drawInventory();
             $("voucher-select").replaceChildren(...inventory.map(v => {
                 const opt = document.createElement("option"); opt.value = v.id; opt.textContent = v.masked + " · " + v.amount; return opt;
             }));

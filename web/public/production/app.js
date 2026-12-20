@@ -67,8 +67,10 @@ const translations = {
     }
 };
 
-let language =
-    navigator.language?.startsWith("fa") ? "fa" : "en";
+let language = (() => {
+    try { const saved = localStorage.getItem("fwd.ui.language"); if (saved === "fa" || saved === "en") return saved; } catch {}
+    return navigator.language?.startsWith("fa") ? "fa" : "en";
+})();
 
 let busy = false;
 let currentStatus = "connecting";
@@ -143,10 +145,9 @@ async function request(path, options = {}) {
 function showProfile(profile) {
     authenticated = true;
 
-    if (profile.locale === "fa" ||
-        profile.locale === "en") {
-        language = profile.locale;
-    }
+    try {
+        if (!localStorage.getItem("fwd.ui.language") && (profile.locale === "fa" || profile.locale === "en")) language = profile.locale;
+    } catch { /* A preference is optional. */ }
 
     $("registration").hidden = true;
     $("retry").hidden = true;
@@ -302,6 +303,7 @@ $("registration").addEventListener(
 
 $("language").addEventListener("click", () => {
     language = language === "fa" ? "en" : "fa";
+    try { localStorage.setItem("fwd.ui.language", language); } catch { /* Continue without persistence. */ }
     renderLanguage();
 });
 
@@ -387,15 +389,15 @@ const wallet = createWallet({request, language: () => language, onExpired: () =>
 const admin = createAdmin({request});
 const financialPolicy = createFinancialPolicy({request});
 const merchantCredentials = createMerchantCredentials({request});
-const irr = createIRR({request});
-const cryptoDeposits = createCryptoDeposits({request});
+const irr = createIRR({request,language:()=>language});
+const cryptoDeposits = createCryptoDeposits({request,language:()=>language});
 const cryptoReview = createCryptoReview({request});
 const intakeRisk = createIntakeRisk({request});
 const voucherReview = createVoucherReview({request});
 const settlementReview = createSettlementReview({request});
 const walletPayoutReview = createWalletPayoutReview({request});
-const kyc = createKYC({request});
-const payouts = createPayouts({request,verifyPayout:passkeys.verifyPayout});
+const kyc = createKYC({request,language:()=>language});
+const payouts = createPayouts({request,verifyPayout:passkeys.verifyPayout,language:()=>language});
 const support = createSupport({request, language: () => language});
 const notifications = createNotifications({request, language: () => language});
 const vouchers = createVouchers({request, language: () => language, onExpired: () => {

@@ -1,6 +1,11 @@
 // Financial amounts are rendered as server-issued decimal strings.
 const money = /^\d+(?:\.\d{1,6})?$/;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const displayAmount = value => {
+    const [whole, fraction = ""] = value.split(".");
+    if (!fraction || /^0*$/.test(fraction.slice(2))) return whole + "." + fraction.padEnd(2, "0").slice(0, 2);
+    return value;
+};
 const currency = v => v === "USD" || v === "EUR";
 const reference = /^TR-[0-9A-HJKMNP-TV-Z]{8}-[0-9A-HJKMNP-TV-Z]{3}-[0-9A-HJKMNP-TV-Z]{2}-[0-9A-HJKMNP-TV-Z]{5}$/;
 
@@ -34,7 +39,7 @@ export function createWallet({ request, language, onExpired }) {
             storage: "ذخیره امن برای بازیابی نتیجه در دسترس نیست. انتقال قابل تأیید نیست." }
     };
     const t = k => labels[language()][k];
-    let actor = null, pending = null, version = 0, busy = false;
+    let actor = null, username = "", pending = null, version = 0, busy = false;
     let balances = [], activity = [], message = "", historyFailed = false, confirmMessage = "", lastReceipt = "";
     const storageKey = () => "fwd.transfer.pending." + actor;
     function element(tag, content, className) {
@@ -57,15 +62,33 @@ export function createWallet({ request, language, onExpired }) {
         $("balances").replaceChildren(...balances.map(b => {
             const item = element("div", "", "balance-card");
             item.append(element("small", t("available") + " · " + b.currency),
-                element("strong", b.available), element("small", t("reserved") + " · " + b.reserved));
+                element("strong", displayAmount(b.available)), element("small", t("reserved") + " · " + displayAmount(b.reserved)));
             return item;
         }));
-        $("activity").replaceChildren(...(activity.length ? activity.map(r => {
+        let lastDate = "";
+        $("activity").replaceChildren(...(activity.length ? activity.flatMap(r => {
             const item = element("div", "", "transaction");
-            item.append(element("strong", r.principal + " " + r.currency),
-                element("small", "@" + r.sender?.username + " → @" + r.recipient?.username),
+            const outgoing = r.sender?.id === actor || (username && r.sender?.username === username);
+            const incoming = r.recipient?.id === actor || (username && r.recipient?.username === username);
+            const direction = outgoing ? "↗" : incoming ? "↙" : "↔";
+            const amount = (outgoing ? "−" : incoming ? "+" : "") + displayAmount(r.principal) + " " + r.currency;
+            const title = language() === "fa" ? "انتقال وجه" : "Transfer";
+            item.append(element("span", direction, "transaction-direction"), element("strong", amount), element("small", title),
+                element("small", "@" + (r.sender?.username || "—") + " → @" + (r.recipient?.username || "—")),
                 element("small", r.reference), element("small", new Date(r.occurredAt).toLocaleString(language())));
-            return item;
+            const details = element("button", language() === "fa" ? "جزئیات" : "Details", "secondary activity-details-button");
+            details.type = "button";
+            details.addEventListener("click", () => document.dispatchEvent(new CustomEvent("fwd:activity-details", {detail:r})));
+            item.append(details);
+            if (typeof r.status === "string" && r.status) {
+                const faStatuses={pending:"در انتظار",completed:"تکمیل‌شده",rejected:"ردشده",uncertain:"نامشخص",failed:"ناموفق"};
+                const status=language()==="fa"?(faStatuses[r.status.toLowerCase()]||r.status):r.status;
+                item.append(element("small", status, "activity-status"));
+            }
+            const date = new Date(r.occurredAt).toLocaleDateString(language());
+            const prefix = date !== lastDate ? [element("h3", date, "activity-date")] : [];
+            lastDate = date;
+            return [...prefix, item];
         }) : [element("p", t(historyFailed ? "historyUnavailable" : "empty"))]));
         if (pending) {
             const q = pending.quote;
@@ -80,7 +103,7 @@ export function createWallet({ request, language, onExpired }) {
     }
     function clear() {
         version++;
-        actor = null; pending = null; balances = []; activity = []; busy = false; message = ""; confirmMessage = "";
+        actor = null; username = ""; pending = null; balances = []; activity = []; busy = false; message = ""; confirmMessage = "";
         historyFailed = false; lastReceipt = "";
         $("wallet").hidden = true;
         $("transfer-form").hidden = true;
@@ -122,7 +145,7 @@ export function createWallet({ request, language, onExpired }) {
     async function open(profile) {
         clear();
         if (!uuid.test(profile.id)) return;
-        actor = profile.id;
+        actor = profile.id; username = profile.username || "";
         try {
             const stored = JSON.parse(sessionStorage.getItem(storageKey()));
             if (stored?.submitted === true && uuid.test(stored.key) && validQuote(stored.quote)) pending = stored;

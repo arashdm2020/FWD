@@ -1,4 +1,5 @@
-export function createKYC({request}) {
+export function createKYC({request,language=()=>"en"}) {
+    const tr=(en,fa)=>language()==="fa"?fa:en;
     const $=id=>document.getElementById(id);
     const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     let epoch=0,pending=null,busy=false;
@@ -26,13 +27,13 @@ export function createKYC({request}) {
                     label.textContent=[item.id,admin?item.user_id:null,item.country,item.document_type,item.decision||"Pending",
                         admin?item.evidence_ref:null,item.reason].filter(Boolean).join(" · ");card.append(label);
                     if (admin && !item.decision && item.evidence_ref) {
-                        const reason=document.createElement("input");reason.maxLength=300;reason.placeholder="Review reason";
-                        reason.setAttribute("aria-label","Review reason");card.append(reason);
-                        const digest=document.createElement("input");digest.placeholder="Verified identity fingerprint";
-                        digest.maxLength=64;digest.autocomplete="off";digest.setAttribute("aria-label","Verified identity fingerprint");card.append(digest);
+                        const reason=document.createElement("input");reason.maxLength=300;reason.placeholder=tr('Review reason','دلیل بررسی');
+                        reason.setAttribute("aria-label",tr('Review reason','دلیل بررسی'));card.append(reason);
+                        const digest=document.createElement("input");digest.placeholder=tr('Verified identity fingerprint','اثر انگشت هویت تأییدشده');
+                        digest.maxLength=64;digest.autocomplete="off";digest.setAttribute("aria-label",tr('Verified identity fingerprint','اثر انگشت هویت تأییدشده'));card.append(digest);
                         for (const approved of [true,false]) {
                             const button=document.createElement("button");button.type="button";button.className="secondary";
-                            button.textContent=approved?"Approve":"Reject";
+                            button.textContent=approved?tr('Approve','تأیید'):tr('Reject','رد');
                             button.onclick=()=>{
                                 if (!reason.value.trim() || (approved && !/^[0-9a-f]{64}$/.test(digest.value))) return;
                                 review("/v1/admin/identity/verification/"+item.id+"/decision",
@@ -51,19 +52,19 @@ export function createKYC({request}) {
                 $("kyc-admin").hidden=false;draw("kyc-queue",staff.data,true);
                 $("kyc-revoke-form").hidden=!staff.data.some(x=>x.evidence_ref);
             }
-        } catch { if (current===epoch) $("kyc-status").textContent="Verification unavailable."; }
+        } catch { if (current===epoch) $("kyc-status").textContent=tr('Verification unavailable.','احراز هویت در دسترس نیست.'); }
     }
     $("kyc-form").onsubmit=e=>{
         e.preventDefault();const evidence=$("kyc-evidence").value.trim();
         if (!/^[A-Za-z0-9._:-]{1,100}$/.test(evidence)) return;
         const country=$("kyc-country").value,documentType=$("kyc-document").value;
         review("/v1/identity/verification",{id:crypto.randomUUID(),country,document:documentType,evidence},
-            "Submit verification · "+country+" · "+documentType);
+            tr('Submit verification · ','ارسال درخواست احراز هویت · ')+country+" · "+documentType);
     };
     $("kyc-revoke-form").onsubmit=e=>{
         e.preventDefault();const user=$("kyc-revoke-user").value.trim(),reason=$("kyc-revoke-reason").value.trim();
         if (!uuid.test(user) || !reason) return;
-        review("/v1/admin/identity/verification/revoke",{id:crypto.randomUUID(),user,reason},"Revoke verification · "+user+" · "+reason);
+        review("/v1/admin/identity/verification/revoke",{id:crypto.randomUUID(),user,reason},tr('Revoke verification · ','ابطال تأیید هویت · ')+user+" · "+reason);
     };
     function cancel() {
         if (busy || pending?.submitted) return;
@@ -78,9 +79,9 @@ export function createKYC({request}) {
             if (current!==epoch) return;
             if (result.ok || [400,401,403,404,409,422].includes(result.status)) {
                 pending=null;$("kyc-dialog").close();$("kyc-form").reset();$("kyc-revoke-form").reset();
-                $("kyc-status").textContent=result.ok?"Action recorded.":"Action rejected.";await refresh();
-            } else $("kyc-summary").textContent="Outcome unknown. Retry the same action.";
-        } catch { if (current===epoch && pending) $("kyc-summary").textContent="Outcome unknown. Retry the same action."; }
+                $("kyc-status").textContent=result.ok?tr('Action recorded.','عملیات ثبت شد.'):tr('Action rejected.','عملیات رد شد.');await refresh();
+            } else $("kyc-summary").textContent=tr('Outcome unknown. Retry the same action.','نتیجه نامشخص است. همین عملیات را برای بازیابی تکرار کنید.');
+        } catch { if (current===epoch && pending) $("kyc-summary").textContent=tr('Outcome unknown. Retry the same action.','نتیجه نامشخص است. همین عملیات را برای بازیابی تکرار کنید.'); }
         finally { if (current===epoch) busy=false; }
     };
     return {clear,open(){clear();return refresh();}};
