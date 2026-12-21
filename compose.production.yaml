@@ -145,10 +145,6 @@ services:
       FWD_PRODUCTION_MODE: financial-release
       FWD_ORIGIN: https://fwd.foxwd.tech
       FWD_ADDR: 0.0.0.0:8081
-      FWD_PRODUCTION_RELEASE_ENABLED: ${FWD_PRODUCTION_RELEASE_ENABLED:-false}
-      FWD_RELEASE_AUTHORIZATION_FILE: /run/fwd/release.json
-      FWD_RELEASE_SIGNATURE_FILE: /run/fwd/release.sig
-      FWD_RELEASE_PUBLIC_KEY_FILE: /run/fwd/release.pub
       FWD_CONSUMER_DATABASE_URL_FILE: /run/fwd/consumer.dsn
       FWD_IDENTITY_DATABASE_URL_FILE: /run/fwd/identity.dsn
       FWD_PASSKEY_DATABASE_URL_FILE: /run/fwd/passkey.dsn
@@ -194,24 +190,6 @@ services:
       - type: bind
         source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/voucher.dsn
         target: /run/fwd/voucher.dsn
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.json
-        target: /run/fwd/release.json
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.sig
-        target: /run/fwd/release.sig
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.pub
-        target: /run/fwd/release.pub
         read_only: true
         bind:
           create_host_path: false
@@ -262,30 +240,8 @@ services:
     profiles: [workers]
     entrypoint: [fwd-voucher-worker]
     environment:
-      FWD_PRODUCTION_RELEASE_ENABLED: ${FWD_PRODUCTION_RELEASE_ENABLED:-false}
-      FWD_RELEASE_AUTHORIZATION_FILE: /run/fwd/release.json
-      FWD_RELEASE_SIGNATURE_FILE: /run/fwd/release.sig
-      FWD_RELEASE_PUBLIC_KEY_FILE: /run/fwd/release.pub
       FWD_VOUCHER_WORKER_DATABASE_URL_FILE: /run/fwd/voucher_worker.dsn
     volumes:
-      - type: bind
-        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.json
-        target: /run/fwd/release.json
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.sig
-        target: /run/fwd/release.sig
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.pub
-        target: /run/fwd/release.pub
-        read_only: true
-        bind:
-          create_host_path: false
       - type: bind
         source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/voucher_worker.dsn
         target: /run/fwd/voucher_worker.dsn
@@ -301,30 +257,8 @@ services:
     profiles: [workers]
     entrypoint: [fwd-payout-expiry-worker]
     environment:
-      FWD_PRODUCTION_RELEASE_ENABLED: ${FWD_PRODUCTION_RELEASE_ENABLED:-false}
-      FWD_RELEASE_AUTHORIZATION_FILE: /run/fwd/release.json
-      FWD_RELEASE_SIGNATURE_FILE: /run/fwd/release.sig
-      FWD_RELEASE_PUBLIC_KEY_FILE: /run/fwd/release.pub
       FWD_PAYOUT_EXPIRY_DATABASE_URL_FILE: /run/fwd/payout_worker.dsn
     volumes:
-      - type: bind
-        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.json
-        target: /run/fwd/release.json
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.sig
-        target: /run/fwd/release.sig
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.pub
-        target: /run/fwd/release.pub
-        read_only: true
-        bind:
-          create_host_path: false
       - type: bind
         source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/payout_worker.dsn
         target: /run/fwd/payout_worker.dsn
@@ -340,33 +274,11 @@ services:
     profiles: [workers]
     entrypoint: [fwd-telegram-delivery-worker]
     environment:
-      FWD_PRODUCTION_RELEASE_ENABLED: ${FWD_PRODUCTION_RELEASE_ENABLED:-false}
-      FWD_RELEASE_AUTHORIZATION_FILE: /run/fwd/release.json
-      FWD_RELEASE_SIGNATURE_FILE: /run/fwd/release.sig
-      FWD_RELEASE_PUBLIC_KEY_FILE: /run/fwd/release.pub
       FWD_TELEGRAM_DELIVERY_DATABASE_URL_FILE: /run/fwd/telegram_worker.dsn
       FWD_TELEGRAM_DELIVERY_ENABLED: ${FWD_TELEGRAM_DELIVERY_ENABLED:-false}
       FWD_TELEGRAM_BOT_TOKEN_FILE: /run/fwd/bot-token
       FWD_ORIGIN: https://fwd.foxwd.tech
     volumes:
-      - type: bind
-        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.json
-        target: /run/fwd/release.json
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.sig
-        target: /run/fwd/release.sig
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.pub
-        target: /run/fwd/release.pub
-        read_only: true
-        bind:
-          create_host_path: false
       - type: bind
         source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/telegram_worker.dsn
         target: /run/fwd/telegram_worker.dsn
@@ -388,32 +300,10 @@ services:
     profiles: [webhooks]
     entrypoint: [fwd-webhook-worker]
     environment:
-      FWD_PRODUCTION_RELEASE_ENABLED: ${FWD_PRODUCTION_RELEASE_ENABLED:-false}
-      FWD_RELEASE_AUTHORIZATION_FILE: /run/fwd/release.json
-      FWD_RELEASE_SIGNATURE_FILE: /run/fwd/release.sig
-      FWD_RELEASE_PUBLIC_KEY_FILE: /run/fwd/release.pub
       FWD_WEBHOOK_DATABASE_URL_FILE: /run/fwd/webhook_worker.dsn
       FWD_WEBHOOK_WORKER_ENABLED: ${FWD_WEBHOOK_WORKER_ENABLED:-false}
       FWD_WEBHOOK_DESTINATIONS_FILE: /run/fwd/webhooks/destinations.json
     volumes:
-      - type: bind
-        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.json
-        target: /run/fwd/release.json
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.sig
-        target: /run/fwd/release.sig
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/release.pub
-        target: /run/fwd/release.pub
-        read_only: true
-        bind:
-          create_host_path: false
       - type: bind
         source: ${FWD_PRODUCTION_SECRETS_DIR:?set absolute secrets directory}/runtime/webhook_worker.dsn
         target: /run/fwd/webhook_worker.dsn

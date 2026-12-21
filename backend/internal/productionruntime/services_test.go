@@ -3,11 +3,9 @@ package productionruntime
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -201,28 +199,7 @@ func TestIsolatedProductionServices(t *testing.T) {
 	if output, buildErr := build.CombinedOutput(); buildErr != nil {
 		t.Fatalf("release binary build failed: %v: %s", buildErr, output)
 	}
-	manifest, err := exec.Command(binary, "--manifest-digest").Output()
-	if err != nil {
-		t.Fatal("manifest digest unavailable")
-	}
-	executable, err := os.ReadFile(binary)
-	if err != nil {
-		t.Fatal(err)
-	}
-	buildHash := sha256.Sum256(executable)
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now().UTC()
-	evidence := map[string]string{"readiness": strings.Repeat("a", 64)}
-	approval := map[string]any{"buildSha256": hex.EncodeToString(buildHash[:]), "manifestSha256": strings.TrimSpace(string(manifest)),
-		"origin": cfg.Origin, "notBefore": now.Add(-time.Minute), "expiresAt": now.Add(time.Minute), "evidence": evidence}
-	document, _ := json.Marshal(approval)
 	files := map[string][]byte{
-		"FWD_RELEASE_AUTHORIZATION_FILE":   document,
-		"FWD_RELEASE_SIGNATURE_FILE":       []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(priv, document))),
-		"FWD_RELEASE_PUBLIC_KEY_FILE":      []byte(base64.StdEncoding.EncodeToString(pub)),
 		"FWD_TELEGRAM_BOT_TOKEN_FILE":      []byte("123456:synthetic-test-token"),
 		"FWD_TELEGRAM_WEBHOOK_SECRET_FILE": []byte(strings.Repeat("a", 32)),
 	}
@@ -235,7 +212,6 @@ func TestIsolatedProductionServices(t *testing.T) {
 	}
 	t.Setenv("FWD_ENV", "production")
 	t.Setenv("FWD_PRODUCTION_MODE", "financial-release")
-	t.Setenv("FWD_PRODUCTION_RELEASE_ENABLED", "true")
 	t.Setenv("FWD_FIXTURE_AUTH", "false")
 	t.Setenv("FWD_ORIGIN", cfg.Origin)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")

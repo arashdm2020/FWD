@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/arashdm2020/FWD/backend/internal/dbrole"
-	"github.com/arashdm2020/FWD/backend/internal/productionworker"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -107,12 +106,6 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	ctx, end, err := productionworker.Authorize(ctx)
-	if err != nil {
-		log.Print("worker release authorization rejected")
-		os.Exit(1)
-	}
-	defer end()
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		log.Print("telegram database configuration rejected")

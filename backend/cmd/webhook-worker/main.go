@@ -10,7 +10,6 @@ import (
 
 	"github.com/arashdm2020/FWD/backend/internal/dbrole"
 	"github.com/arashdm2020/FWD/backend/internal/finance"
-	"github.com/arashdm2020/FWD/backend/internal/productionworker"
 )
 
 func main() {
@@ -25,12 +24,6 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	ctx, end, err := productionworker.Authorize(ctx)
-	if err != nil {
-		log.Print("worker release authorization rejected")
-		os.Exit(1)
-	}
-	defer end()
 	db, err := dbrole.OpenFile(ctx, os.Getenv("FWD_WEBHOOK_DATABASE_URL_FILE"), "fwd_merchant_delivery_worker")
 	if err != nil {
 		log.Print("worker database configuration unavailable")

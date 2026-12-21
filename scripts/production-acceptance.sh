@@ -151,7 +151,7 @@ if docker run --rm --network none --entrypoint fwd-production-api "$api_image" >
     echo "Production listener accepted missing authorization" >&2
     exit 1
 fi
-if docker run --rm --network none -e FWD_PRODUCTION_RELEASE_ENABLED=true --entrypoint fwd-production-api "$api_image" >/dev/null 2>&1; then
+if docker run --rm --network none --entrypoint fwd-production-api "$api_image" >/dev/null 2>&1; then
     echo "Production listener accepted missing configuration" >&2
     exit 1
 fi

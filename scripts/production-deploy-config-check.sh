@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export FWD_PRODUCTION_SECRETS_DIR=/tmp/fwd-config-check
 export FWD_API_IMAGE=fwd-config-check-api FWD_WEB_IMAGE=fwd-config-check-web
 export FWD_INGRESS_NETWORK=test-ingress FWD_TLS_ENTRYPOINT=websecure FWD_TLS_RESOLVER=test-resolver
-unset FWD_PRODUCTION_RELEASE_ENABLED FWD_TELEGRAM_DELIVERY_ENABLED FWD_WEBHOOK_WORKER_ENABLED
+unset FWD_TELEGRAM_DELIVERY_ENABLED FWD_WEBHOOK_WORKER_ENABLED
 tmp="$(mktemp)"
 trap 'rm -f -- "$tmp"' EXIT
 docker compose --profile '*' -f compose.production.yaml -f compose.production-https.yaml config --format json > "$tmp"
@@ -14,7 +14,6 @@ import json, sys
 c = json.load(open(sys.argv[1]))
 s = c["services"]
 assert s["api"]["entrypoint"] == ["fwd-production-api"]
-assert s["api"]["environment"]["FWD_PRODUCTION_RELEASE_ENABLED"] == "false"
 assert s["api"]["environment"]["FWD_PRODUCTION_MODE"] == "financial-release"
 assert s["api"]["environment"]["FWD_FIXTURE_AUTH"] == "false"
 assert all(not s[n].get("ports") for n in s if n != "web")
